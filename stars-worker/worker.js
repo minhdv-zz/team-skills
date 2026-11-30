@@ -298,8 +298,8 @@ async function tripo(req, env, url) {
   const who = au.email, isAdmin = au.admin, op = url.pathname.slice(7);
   const cm = isAdmin || op === "credit" || op === "list" ? await getCredits(env) : {};   // chỉ đọc khi cần (thành viên thường không dùng số credit)
   // Người không phải chủ chỉ thấy id + trạng thái: không có email, ghi chú, người dùng, credit của tài khoản.
-  // Thành viên thấy email + số credit của các tài khoản CÒN credit (theo yêu cầu chủ), không thấy ghi chú/người dùng/mật khẩu; tài khoản đã hết thì vẫn ẩn email.
-  const P = isAdmin ? (a) => pub(a, cm) : (a) => { const live = a.status !== "empty"; return ({ id: a.id, email: live ? a.email : "", note: "", status: a.status, usedBy: "", usedAt: a.usedAt || 0, addedBy: "", addedAt: a.addedAt || 0, emptyAt: a.emptyAt || 0, credit: live && cm[a.id] ? cm[a.id].c : null, creditAt: live && cm[a.id] ? cm[a.id].t : 0 }); };
+  // Thành viên thấy email + số credit của các tài khoản CÒN credit (theo yêu cầu chủ), không thấy ghi chú/người dùng/mật khẩu; tài khoản đã hết credit vẫn hiện email (để biết tài khoản nào mà mở xem lại model cũ), chỉ ẩn số credit.
+  const P = isAdmin ? (a) => pub(a, cm) : (a) => { const live = a.status !== "empty"; return ({ id: a.id, email: a.email, note: "", status: a.status, usedBy: "", usedAt: a.usedAt || 0, addedBy: "", addedAt: a.addedAt || 0, emptyAt: a.emptyAt || 0, credit: live && cm[a.id] ? cm[a.id].c : null, creditAt: live && cm[a.id] ? cm[a.id].t : 0 }); };
   const adminOnly = ["add", "delete", "members", "members_set", "locks", "unlock"];
   if (adminOnly.includes(op) && !isAdmin) return json({ error: "Chỉ admin làm được việc này" }, 403);
   if (op === "locks" || op === "unlock") { const g = env.GUARD.get(env.GUARD.idFromName("tripo")); if (op === "unlock" && typeof b.scope === "string" && /^(g|ip:[0-9a-fA-F:.]{1,45}|em:[^\s]{3,120})$/.test(b.scope)) return json(await g.unlockOne(b.scope)); return json(op === "unlock" ? await g.unlock() : await g.status()); }   // admin đã đăng nhập (qua đủ Gmail + mật khẩu admin, vẫn bị đếm lần sai) xem / gỡ khóa thẳng trong trang, không cần mã TRIPO_ADMIN
