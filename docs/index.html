@@ -722,6 +722,7 @@ function tpApply(j){
   $('tpMe').textContent = 'Bạn: ' + tpWho();
   tpRender();
   tpCreditSync();
+  tpSessSync();
   tpLocksLoad();
 }
 // Credit do userscript đọc từ trang Tripo (thuộc tính data-tripo-credit): khớp theo email rồi lưu lên server.
@@ -737,6 +738,17 @@ function tpCreditSync(){
     if(j && Number.isInteger(j.credit)){ acc.credit = j.credit; acc.creditAt = j.creditAt; if(j.expire !== undefined) acc.expire = j.expire; tpRender(); if($('tpm').classList.contains('on') && $('tpmAll').style.display !== 'none'){ var sb = $('tpmAll').children[1], st = sb ? sb.scrollTop : 0; tpRenderAll($('tpmEmail').textContent); if($('tpmAll').children[1]) $('tpmAll').children[1].scrollTop = st; } }
   }).catch(function(){ if(!c.r && !root.hasAttribute('data-tripo-credit')){ c.r = 1; root.setAttribute('data-tripo-credit', JSON.stringify(c)); } });   // lỗi thì giữ lại để gửi lại đúng một lần (lần tải danh sách kế tiếp)
 }
+// Phiên đăng nhập (cookie) của tài khoản Google do userscript Tampermonkey chép từ trang Tripo (thuộc tính data-tripo-sess): lưu lên server để lần sau mọi người vào thẳng.
+function tpSessSync(){
+  var root = document.documentElement, raw = root.getAttribute('data-tripo-sess');
+  if(!raw || !TP.accs.length) return;
+  root.removeAttribute('data-tripo-sess');
+  var c; try { c = JSON.parse(raw); } catch(e) { return; }
+  if(!c || typeof c !== 'object' || typeof c.v !== 'string' || !Number.isFinite(c.x) || Date.now() - c.t > 10 * 60 * 1000) return;
+  var acc = TP.accs.filter(function(x){ return x.email.toLowerCase() === String(c.e).toLowerCase(); })[0]; if(!acc) return;
+  tpCall('session_put', { id: acc.id, v: c.v, x: c.x }).then(function(){ toast('Đã lưu phiên đăng nhập ' + acc.email + ' cho cả nhóm', true); }).catch(function(){ if(!c.r && !root.hasAttribute('data-tripo-sess')){ c.r = 1; root.setAttribute('data-tripo-sess', JSON.stringify(c)); } });
+}
+document.addEventListener('team-tripo-sess', function(){ if($('tpMain').style.display !== 'none') tpSessSync(); });
 document.addEventListener('team-tripo-credit', function(){ if($('tpMain').style.display !== 'none') tpCreditSync(); });
 // Credit do BẤT KỲ thành viên nào đang mở Tripo đẩy lên: trang tự hỏi lại server mỗi 30 giây (và khi quay lại tab) để số luôn mới,
 // cập nhật cả trạng thái tài khoản và bảng Credit theo tháng, không đụng hộp đang mở của người đang xem.
@@ -827,7 +839,7 @@ function tpRenderList(){
   var rec = TP.stats ? TP.stats.recent : [];
   $('tpLog').innerHTML = rec.length ? rec.map(function(e){ return '<div>' + tpAgo(e.t) + ': <b>' + esc(e.who || '?') + '</b> ' + (names[e.type] || esc(e.type)) + ' ' + esc(e.email) + '</div>'; }).join('') : (tpIsAdmin() ? 'Chưa có.' : 'Chỉ admin xem được.');
 }
-var TP_PASS = '', TP_SHOW = false, TP_STUDIO = 'https://studio.tripo3d.ai/';
+var TP_PASS = '', TP_SESS = null, TP_SHOW = false, TP_STUDIO = 'https://studio.tripo3d.ai/';
 // Link luôn là link thường tới Tripo, không đưa email hay mật khẩu vào URL. Có userscript tự đăng nhập thì khi bấm,
 // trang gửi sự kiện cho script (xem handler #tpmStudio bên dưới); chưa cài thì hướng dẫn hiện trong hộp #tpmWarn.
 var TP_MIN_VER = [2, 9, 4];   // bản userscript tối thiểu (bản cũ ghi '1' vào dấu hiệu, bản từ 2.9.4 ghi số bản)
@@ -887,7 +899,7 @@ function tpMarkBrowser(){   // chỉ hiện nút cài đúng trình duyệt đan
   $('tpBrName').textContent = C[0]; $('tpBrExt').textContent = C[1]; $('tpBrBtn').textContent = C[2]; $('tpBrInst').textContent = C[3]; $('tpmStoreLink').href = C[4];
 }
 function tpShowSetup(){   // chưa cài (hoặc script quá cũ): chỉ hiện hướng dẫn cài, không lấy và không hiện tài khoản
-  TP_CLAIM_ID = ''; TP_PASS = ''; TP_SHOW = false; $('tpmEmpty').style.display = 'none'; $('tpmEmail').textContent = '';
+  TP_CLAIM_ID = ''; TP_PASS = ''; TP_SESS = null; TP_SHOW = false; $('tpmEmpty').style.display = 'none'; $('tpmEmail').textContent = '';
   $('tpmCred').style.display = 'none'; $('tpmStudio').style.display = 'none'; $('tpmFallback').style.display = 'none'; $('tpmAll').style.display = 'none'; $('tpmAll').parentNode.style.width = '';
   $('tpmNote').textContent = document.documentElement.hasAttribute('data-tripo-autologin')
     ? 'Script tự đăng nhập trên máy này là bản cũ. Cài lại bản mới xong mới lấy được tài khoản.'
@@ -903,7 +915,7 @@ function tpSetStudio(){
   $('tpmStudio').href = TP_STUDIO;
 }
 function tpRenderPass(){ var ad = tpIsAdmin(), pv = ad ? '' : 'none'; $('tpmPassLbl').style.display = pv; $('tpmFallback').style.display = pv; $('tpmPassBox').style.display = ad ? 'flex' : 'none'; $('tpmPassTxt').textContent = ad ? TP_PASS : ''; }   // admin: mật khẩu luôn hiện, không ẩn
-function tpCloseCred(){ TP_SEQ++; tpPending(false); $('tpmAll').style.display = 'none'; $('tpmAll').parentNode.style.width = ''; $('tpmWarn').style.display = 'none'; $('tpmToggle').style.display = 'none'; $('tpm').classList.remove('on'); $('tpmEmail').textContent = ''; TP_PASS = ''; TP_SHOW = false; tpRenderPass(); tpSetStudio('', ''); $('tpmNote').textContent = ''; $('tpmWho').style.display = 'none'; }
+function tpCloseCred(){ TP_SEQ++; tpPending(false); $('tpmAll').style.display = 'none'; $('tpmAll').parentNode.style.width = ''; $('tpmWarn').style.display = 'none'; $('tpmToggle').style.display = 'none'; $('tpm').classList.remove('on'); $('tpmEmail').textContent = ''; TP_PASS = ''; TP_SESS = null; TP_SHOW = false; tpRenderPass(); tpSetStudio('', ''); $('tpmNote').textContent = ''; $('tpmWho').style.display = 'none'; }
 var TP_CLAIM_ID = '';
 var TP_NOTE = 'Cả nhóm dùng chung tài khoản đang chọn. Hết credit thì bấm Đã hết credit bên dưới để chuyển sang tài khoản tiếp theo.';   // một câu cố định: chọn qua lại không làm chữ đổi
 function tpRenderAll(cur, only){   // danh sách mọi tài khoản còn credit (email + credit): tích chọn tài khoản cả nhóm sẽ dùng, rồi dùng các nút bên dưới
@@ -950,12 +962,12 @@ $('tpm').addEventListener('click', function(e){   // icon copy ở ô Email / M�
 });
 $('tpmAll').addEventListener('change', function(e){
   var r = e.target; if(!r || r.name !== 'tpPick' || !r.checked) return;
-  var id = r.value, prev = { id: TP_CLAIM_ID, email: $('tpmEmail').textContent, pass: TP_PASS, pending: TP_PENDING };
+  var id = r.value, prev = { id: TP_CLAIM_ID, email: $('tpmEmail').textContent, pass: TP_PASS, sess: TP_SESS, pending: TP_PENDING };
   if(id === prev.id) return;
   var acc = TP.accs.filter(function(x){ return x.id === id; })[0];
   var seq = ++TP_SEQ;
   // Giao diện đổi ngay: dòng sáng lên, email mới hiện, nút Đăng nhập chuyển "Đang chọn…" tới khi máy chủ trả mật khẩu.
-  tpPickMark(id); TP_CLAIM_ID = id; TP_PASS = ''; if(acc) $('tpmEmail').textContent = acc.email; tpPending(true);
+  tpPickMark(id); TP_CLAIM_ID = id; TP_PASS = ''; TP_SESS = null; if(acc) $('tpmEmail').textContent = acc.email; tpPending(true);
   // Các lượt chọn xếp hàng theo thứ tự; lượt bị chọn đè thì bỏ qua (bấm A rồi B liền tay chỉ gửi B).
   TP_CHAIN = TP_CHAIN.then(function(){
     if(seq !== TP_SEQ) return;
@@ -963,19 +975,19 @@ $('tpmAll').addEventListener('change', function(e){
       if(seq !== TP_SEQ) return;
       TP.accs.forEach(function(x){ if(x.status === 'using' && x.id !== id) x.status = 'ok'; if(x.id === id) x.status = 'using'; });
       var sc = $('tpmAll').children[1] ? $('tpmAll').children[1].scrollTop : 0;
-      tpShowCred(j.email, j.password, TP_NOTE, id);
+      tpShowCred(j.email, j.password, TP_NOTE, id, undefined, j.session);
       if($('tpmAll').children[1]) $('tpmAll').children[1].scrollTop = sc;
     }, function(err){
       if(seq !== TP_SEQ) return;
-      TP_CLAIM_ID = prev.id; TP_PASS = prev.pass; $('tpmEmail').textContent = prev.email; tpPending(prev.pending); tpPickMark(prev.id);   // lỗi: trả về lựa chọn cũ
+      TP_CLAIM_ID = prev.id; TP_PASS = prev.pass; TP_SESS = prev.sess || null; $('tpmEmail').textContent = prev.email; tpPending(prev.pending); tpPickMark(prev.id);   // lỗi: trả về lựa chọn cũ
       tpFail(err);
     });
   });
 });
-function tpShowCred(email, pass, note, id, only){   // only: admin bấm Xem một tài khoản thì chỉ hiện đúng tài khoản đó, không hiện danh sách chọn
+function tpShowCred(email, pass, note, id, only, sess){   // only: admin bấm Xem một tài khoản thì chỉ hiện đúng tài khoản đó, không hiện danh sách chọn
   tpPending(false); TP_CLAIM_ID = id || ''; $('tpmEmpty').style.display = id ? '' : 'none'; $('tpmCred').style.display = ''; $('tpmStudio').style.display = ''; $('tpmToggle').style.display = 'none';
   $('tpmNote').textContent = note || ''; $('tpmWarn').style.display = 'none';
-  $('tpmEmail').textContent = email; TP_PASS = pass; TP_SHOW = false; tpRenderPass(); tpSetStudio(email, pass);
+  $('tpmEmail').textContent = email; TP_PASS = pass; TP_SESS = sess || null; TP_SHOW = false; tpRenderPass(); tpSetStudio(email, pass);
   tpShowWho(email); tpRenderAll(email, only);
   $('tpm').classList.add('on');
 }
@@ -1080,7 +1092,7 @@ $('tpClaim').addEventListener('click', function(){
     btn.disabled = true; btn.textContent = 'Đang lấy…';
     var cur = tpIsAdmin() ? null : pick(TP.accs);   // admin: reveal không kiểm tra trạng thái nên luôn lấy danh sách mới; thành viên: server tự từ chối (403) nếu danh sách trên trang đã cũ
     var first = cur ? tpCall('reveal', { id: cur.id }).then(function(j){ return { j: j, id: cur.id }; }).catch(function(e){ if(e.status === 401 || e.status === 423 || e.status === 429) throw e; return fresh(); }) : fresh();
-    return first.then(function(r){ tpShowCred(r.j.email, r.j.password, note, r.id); })
+    return first.then(function(r){ tpShowCred(r.j.email, r.j.password, note, r.id, undefined, r.j.session); })
       .then(function(){ tpCall('list').then(function(l){ if(!TP.busy && !TP_PENDING) tpApply(l); }).catch(function(){}); })   // làm mới nền, không chặn hộp đã hiện; bỏ qua nếu người dùng đã bấm việc khác
       .then(function(){ btn.disabled = false; btn.innerHTML = label; }, function(e){ btn.disabled = false; btn.innerHTML = label; throw e; });
   });
@@ -1096,7 +1108,7 @@ $('tpmStudio').addEventListener('click', function(e){
   if(!tpAutoOn()){ e.preventDefault(); tpNeedSetup(); return; }   // luôn bắt đầu lại từ bước 1; chỉ không mở lại cửa hàng nếu vừa mở dưới 20 giây   // chưa cài script (trang không thấy dấu hiệu data-tripo-autologin): không mở Tripo, mở sẵn trang cài tiện ích và chỉ chỗ cài
   var root = document.documentElement;
   root.removeAttribute('data-tripo-ack');
-  document.dispatchEvent(new CustomEvent('team-tripo-login', { detail: JSON.stringify({ e: $('tpmEmail').textContent, p: TP_PASS }) }));
+  document.dispatchEvent(new CustomEvent('team-tripo-login', { detail: JSON.stringify({ e: $('tpmEmail').textContent, p: TP_PASS, s: TP_SESS || undefined }) }));
   if(root.hasAttribute('data-tripo-ack')){ var em = $('tpmEmail').textContent, ac = TP.accs.filter(function(x){ return x.email === em; })[0]; if(ac) tpCall('login', { id: ac.id }).catch(function(){}); }   // ghi nhật ký đăng nhập
   if(root.hasAttribute('data-tripo-ack')) e.preventDefault();   // script đã nhận và tự mở tab Tripo; không nhận thì link vẫn mở như thường
 });
@@ -1204,15 +1216,15 @@ $('tripo').addEventListener('click', function(e){
   var b = e.target.closest && e.target.closest('button[data-act]'); if(!b) return;
   var id = b.getAttribute('data-id'), act = b.getAttribute('data-act');
   var acc = TP.accs.filter(function(x){ return x.id === id; })[0]; if(!acc) return;
-  if(act === 'reveal') tpGuard(function(){ return tpCall('reveal', { id: id }).then(function(j){ tpShowCred(j.email, j.password, acc.note, '', true); }); });
+  if(act === 'reveal') tpGuard(function(){ return tpCall('reveal', { id: id }).then(function(j){ tpShowCred(j.email, j.password, acc.note, '', true, j.session); }); });
   else if(act === 'login') tpGuard(function(){ return tpCall('reveal', { id: id }).then(function(j){   // admin: mở thẳng Tripo đã đăng nhập tài khoản này (như nút Đăng nhập Tripo trong hộp Xem)
     var root = document.documentElement;
     if(tpAutoOn()){
       root.removeAttribute('data-tripo-ack');
-      document.dispatchEvent(new CustomEvent('team-tripo-login', { detail: JSON.stringify({ e: j.email, p: j.password }) }));
+      document.dispatchEvent(new CustomEvent('team-tripo-login', { detail: JSON.stringify({ e: j.email, p: j.password, s: j.session || undefined }) }));
       if(root.hasAttribute('data-tripo-ack')){ tpCall('login', { id: id }).catch(function(){}); toast('Đang mở Tripo, đăng nhập ' + j.email, true); return; }   // ghi nhật ký "đăng nhập Tripo" (reveal không ghi gì)
     }
-    tpShowCred(j.email, j.password, acc.note, '', true); if(!tpAutoOn()) tpNeedSetup();   // chưa cài script hoặc script không nhận: mở hộp (có hướng dẫn cài / tự dán)
+    tpShowCred(j.email, j.password, acc.note, '', true, j.session); if(!tpAutoOn()) tpNeedSetup();   // chưa cài script hoặc script không nhận: mở hộp (có hướng dẫn cài / tự dán)
   }); });
   else if(act === 'delete'){ if(!confirm('Xóa tài khoản ' + acc.email + ' khỏi danh sách chung? Không hoàn tác được.')) return;
     tpGuard(function(){ return tpCall('delete', { id: id }).then(tpLoad); }); }

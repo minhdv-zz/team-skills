@@ -113,6 +113,16 @@ const pub = (a, cm) => ({ id: a.id, email: a.email, note: a.note || "", status: 
   addedBy: a.addedBy || "", addedAt: a.addedAt || 0, emptyAt: a.emptyAt || 0, hidden: !!a.hidden,
   credit: cm && cm[a.id] ? cm[a.id].c : null, creditAt: cm && cm[a.id] ? cm[a.id].t : 0, expire: cm && cm[a.id] && cm[a.id].x || "" });
 const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+// Phiên đăng nhập chung của tài khoản đăng nhập bằng Google (cookie ory_kratos_session do userscript Tampermonkey chép lên). Mã hóa như mật khẩu, khóa KV riêng cho từng tài khoản.
+const sessKey = (id) => "tripo:sess:" + id;
+async function getSess(env, id) {
+  try {
+    const raw = await env.STARS.get(sessKey(id)); if (!raw) return null;
+    const o = JSON.parse(await unseal(env, raw));
+    if (!o || typeof o.v !== "string" || !Number.isFinite(o.x) || o.x * 1000 < Date.now() + 60e3) return null;   // hết hạn (hoặc sắp hết): coi như không có
+    return { v: o.v, x: o.x, t: o.t || 0 };
+  } catch { return null; }
+}
 const validId = (v) => typeof v === "string" && /^[a-f0-9]{10}$/.test(v);
 const newId = () => [...crypto.getRandomValues(new Uint8Array(5))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
@@ -353,7 +363,7 @@ async function tripo(req, env, url) {
     const password = await unseal(env, pick.secret); // giải mã trước, lỗi thì chưa đổi trạng thái
     pick.status = "using"; pick.usedBy = who; pick.usedAt = Date.now();
     await putAccounts(env, accs); await logEvs(env, [["claim", pick]], who);
-    return json({ account: P(pick), email: pick.email, password });
+    return json({ account: P(pick), email: pick.email, password, session: await getSess(env, pick.id) });
   }
 
   if (!validId(b.id)) return json({ error: "bad id" }, 400);
@@ -418,15 +428,29 @@ async function tripo(req, env, url) {
     for (const x of accs) if (x.status === "using" && x.id !== a.id) { x.status = "ok"; x.usedBy = ""; }
     a.status = "using"; a.usedBy = who; a.usedAt = Date.now();
     await putAccounts(env, accs); await logEvs(env, [["claim", a]], who);
-    return json({ account: P(a), email: a.email, password });
+    return json({ account: P(a), email: a.email, password, session: await getSess(env, a.id) });
   }
-  if (op === "reveal") return json({ email: a.email, password: await unseal(env, a.secret) });
+  if (op === "reveal") return json({ email: a.email, password: await unseal(env, a.secret), session: await getSess(env, a.id) });
+  // Userscript (Tampermonkey) vừa đăng nhập tài khoản này xong thì chép cookie phiên lên đây để lần sau mọi người vào thẳng, không phải đăng nhập Google nữa.
+  if (op === "session_put") {
+    const v = b.v, x = b.x;
+    if (typeof v !== "string" || v.length < 20 || v.length > 1500 || !/^[A-Za-z0-9._~%+\/=-]+$/.test(v)) return json({ error: "bad session" }, 400);
+    if (!Number.isFinite(x) || x * 1000 < Date.now() + 3600e3 || x * 1000 > Date.now() + 400 * 86400e3) return json({ error: "bad expiry" }, 400);
+    const old = await getSess(env, a.id);
+    if (!old || old.v !== v || Math.abs(old.x - x) > 3600) await env.STARS.put(sessKey(a.id), await seal(env, JSON.stringify({ v, x, t: Date.now() })));
+    return json({ ok: true });
+  }
+  if (op === "session_clear") {   // admin: xóa phiên đã lưu (phiên bị lộ hoặc bị Tripo hủy)
+    if (!isAdmin) return json({ error: "Chỉ admin làm được việc này" }, 403);
+    await env.STARS.delete(sessKey(a.id)); return json({ ok: true });
+  }
   // Trang báo "vừa bấm Đăng nhập Tripo tài khoản này": chỉ ghi nhật ký (đăng nhập dùng op reveal nên trước đây không để lại dấu vết gì)
   if (op === "login") { await logEvs(env, [["login", a]], who); return json({ ok: true }); }
 
   if (op === "delete") {
     accs.splice(i, 1);
     await putAccounts(env, accs);
+    await env.STARS.delete(sessKey(a.id)).catch(() => {});
     if (cm[a.id]) { delete cm[a.id]; await env.STARS.put("tripo:credits", JSON.stringify(cm)).catch(() => {}); } await logEvs(env, [["del", a]], who);
     return json({ ok: true });
   }

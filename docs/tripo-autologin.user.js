@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.30.7
+// @version      2.31.0
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -18,14 +18,15 @@
 // @grant        GM_deleteValue
 // @grant        GM_openInTab
 // @grant        GM_addValueChangeListener
+// @grant        GM_cookie
 // ==/UserScript==
 // Cách chạy: trang Team Tools gửi {e,p} qua sự kiện "team-tripo-login" (không đi qua URL). Script cất tạm trong bộ nhớ của
 // tiện ích (GM_setValue, tối đa 3 phút), mở tab Tripo, tab đó đọc ra điền form rồi xóa ngay. Không có mật khẩu nào trong URL,
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.30.7';
-  var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
+  var VER = '2.31.0';
+  var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', SESSKEY = 'tripoSess', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // email các tài khoản BẮT BUỘC đăng nhập bằng Google (không dùng form email/mật khẩu của Tripo). Thêm email vào mảng này nếu có tài khoản kiểu đó
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
   var STUDIO = 'https://studio.tripo3d.ai/', TTL = 5 * 60 * 1000, FILL_WAIT = 8000, TOTAL = 120000, SETTLE_MS = 120, MAX_CLICKS = 3, RETRY_MS = 700, POLL_MS = 100;
@@ -58,11 +59,28 @@
     };
     try { GM_addValueChangeListener(CKEY, function (n, o, nv, remote) { if (remote && nv) pushCredit(); }); } catch (e) { /* tiện ích cũ: bỏ qua */ }
     pushCredit();
+    // Phiên đăng nhập (cookie) do tab Tripo chép được: chuyển sang trang Team Tools lưu lên server (giống số credit).
+    var pushSess = function () {
+      var raw = ''; try { raw = GM_getValue(SESSKEY, '') || ''; } catch (e) { return; }
+      var v = null; try { v = raw ? JSON.parse(raw) : null; } catch (e) { v = null; }
+      if (!v || typeof v.e !== 'string' || typeof v.v !== 'string' || !isFinite(v.x) || !(Date.now() - v.t < 10 * 60 * 1000)) return;
+      var put = function () {
+        var r = document.documentElement; if (!r) return false;
+        r.setAttribute('data-tripo-sess', JSON.stringify({ e: v.e, v: v.v, x: v.x, t: v.t }));
+        document.dispatchEvent(new CustomEvent('team-tripo-sess'));
+        try { GM_deleteValue(SESSKEY); } catch (e) { /* bỏ qua */ }   // cookie phiên không nằm lại trong bộ nhớ tiện ích
+        return true;
+      };
+      if (!put()) { var iv3 = setInterval(function () { if (put()) clearInterval(iv3); }, 10); }
+    };
+    try { GM_addValueChangeListener(SESSKEY, function (n, o, nv, remote) { if (remote && nv) pushSess(); }); } catch (e) { /* tiện ích cũ: bỏ qua */ }
+    pushSess();
     var lastTab = null, lastTabAt = 0, lastEmail = '';
     document.addEventListener(EV, function (ev) {
       var c; try { c = JSON.parse(String(ev.detail)); } catch (e) { return; }
       if (!c || typeof c.e !== 'string' || typeof c.p !== 'string' || !c.e || !c.p) return;
-      GM_setValue(KEY, JSON.stringify({ e: c.e, p: c.p, t: Date.now() }));
+      var cs = c.s && typeof c.s.v === 'string' && c.s.v.length <= 1500 && isFinite(c.s.x) ? { v: c.s.v, x: c.s.x } : undefined;   // phiên chung đã lưu trên máy chủ (nếu có)
+      GM_setValue(KEY, JSON.stringify({ e: c.e, p: c.p, s: cs, t: Date.now() }));
       if (!(lastTab && !lastTab.closed && lastEmail === c.e && Date.now() - lastTabAt < 4000)) {   // chỉ chặn sự kiện bắn đôi (cùng tài khoản, dưới 4 giây). Bấm tài khoản KHÁC thì luôn mở tab mới (bản 2.28.2 chặn 20 giây nên bấm tài khoản khác ngay sau đó không thấy gì)
         try { lastTab = GM_openInTab(STUDIO, { active: true }); } catch (e) { lastTab = null; }
         lastTabAt = Date.now(); lastEmail = c.e;
@@ -356,7 +374,7 @@
   var TKEY = 'tripoCredTabs';
   function tabId() { try { var i = sessionStorage.getItem('tripoTab'); if (!i) { i = Math.random().toString(36).slice(2); sessionStorage.setItem('tripoTab', i); } return i; } catch (e) { return 'x'; } }
   function tabMap(purge) { var m = {}; try { m = JSON.parse(GM_getValue(TKEY, '') || '{}') || {}; } catch (e) { m = {}; } var n = Date.now(), ch = false; for (var k in m) if (!m[k] || !(n - m[k].t < TTL)) { delete m[k]; ch = true; } if (ch && purge) { try { GM_setValue(TKEY, JSON.stringify(m)); } catch (e) { /* bỏ qua */ } } return m; }   // purge: ghi lại bản đã bỏ mục hết hạn (mật khẩu không nằm quá TTL)
-  function tabSave(c, refresh) { try { var m = tabMap(); if (c) m[tabId()] = { e: c.e, p: c.p, t: (m[tabId()] && !refresh) ? m[tabId()].t : Date.now() }; else delete m[tabId()]; GM_setValue(TKEY, JSON.stringify(m)); } catch (e) { /* bỏ qua */ } }
+  function tabSave(c, refresh) { try { var m = tabMap(); if (c) m[tabId()] = { e: c.e, p: c.p, s: c.s, t: (m[tabId()] && !refresh) ? m[tabId()].t : Date.now() }; else delete m[tabId()]; GM_setValue(TKEY, JSON.stringify(m)); } catch (e) { /* bỏ qua */ } }
   function keepCred() { try { if (cred && cred.e && cred.p) tabSave(cred, true); sessionStorage.setItem('tripoLoAt', String(Date.now())); } catch (e) { /* bỏ qua */ } }
   function readCred() {
     var c = null;
@@ -387,7 +405,64 @@
     cred = { e: '', p: '' };
   }
   var acctEmail = cred.e, lastGreet = 0;
-  var IS_CHROME = /Chrom(e|ium)\//.test(navigator.userAgent) && !/Firefox\//.test(navigator.userAgent), TAP_MS = 15000;   // Chrome: khi đã đăng nhập Google trong trình duyệt, Tripo tự hiện hộp 'Sign in to tripo3d.ai with google.com' góc phải trên (do Chrome vẽ): bấm 1 cú vào tài khoản là xong, khỏi mở khung đăng nhập
+  // ---- Phiên chung (chỉ Tampermonkey có GM_cookie): tài khoản đăng nhập bằng Google dùng cookie phiên Tripo do người đăng nhập đầu tiên chép lên ----
+  var SESS_NAME = 'ory_kratos_session', SESS_URL = 'https://studio.tripo3d.ai/', HAS_COOKIE = false;
+  try { HAS_COOKIE = typeof GM_cookie === 'object' && !!GM_cookie && typeof GM_cookie.list === 'function' && typeof GM_cookie.set === 'function' && typeof GM_cookie['delete'] === 'function'; } catch (e) { HAS_COOKIE = false; }
+  var sessV = cred && cred.s && cred.s.v || '';   // cookie đang lưu trên máy chủ lúc bấm Lấy tài khoản (để khỏi chép lên lại cái giống hệt)
+  function ckList(cb) { var done = false, f = function (l) { if (!done) { done = true; cb(l); } }; try { GM_cookie.list({ url: SESS_URL, name: SESS_NAME }, function (l, err) { f(err || !Array.isArray(l) ? null : l); }); setTimeout(function () { f(null); }, 4000); } catch (e) { f(null); } }
+  function ckClear(list, cb) {   // xóa mọi cookie phiên đang có (cả bản gắn tên miền con), xong gọi cb
+    var arr = (list || []).slice(), next = function () {
+      var c = arr.shift(); if (!c) return cb();
+      var d = String(c.domain || 'studio.tripo3d.ai').replace(/^\./, ''), done = false, fin = function () { if (!done) { done = true; next(); } };
+      try { GM_cookie['delete']({ url: 'https://' + d + (c.path || '/'), name: SESS_NAME }, fin); setTimeout(fin, 2000); } catch (e) { fin(); }
+    };
+    next();
+  }
+  function ckSet(s, cb) {
+    var done = false, fin = function (ok) { if (!done) { done = true; cb(ok); } };
+    try { GM_cookie.set({ url: SESS_URL, domain: '.tripo3d.ai', name: SESS_NAME, value: s.v, path: '/', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: s.x }, function (err) { fin(!err); }); setTimeout(function () { fin(false); }, 4000); } catch (e) { fin(false); }
+  }
+  var sess = { st: 'new', bad: false, at: 0, liAt: 0 };
+  function sessionStep() {   // trả 'skip' (không dùng phiên chung, đăng nhập như thường) | 'wait' | 'done'
+    if (!HAS_COOKIE || !isGoogleAcct(acctEmail) || !cred || !cred.s || sess.bad) return 'skip';
+    if (sess.st === 'busy') return 'wait';
+    if (sess.st === 'same') return 'done';
+    if (sess.st === 'new') {
+      var tr = null; try { tr = JSON.parse(sessionStorage.getItem('tripoSessTry') || 'null'); } catch (e) { tr = null; }
+      if (tr && tr.e === acctEmail && Date.now() - tr.t < 180000) { sess.st = 'check'; sess.at = Date.now(); }   // cookie đã đặt ở lần tải trước: xem đã vào được chưa
+      else {
+        sess.st = 'busy'; trailPush('phiên chung: đặt cookie'); say('đang đăng nhập bằng phiên chung của nhóm…');
+        ckList(function (l) {
+          var cur = l && l[0];
+          if (cur && cur.value === cred.s.v && looksLoggedIn()) { sess.st = 'same'; return; }
+          ckClear(l, function () {
+            ckSet(cred.s, function (ok) {
+              if (!ok) { sess.bad = true; sess.st = 'fail'; trailPush('phiên chung: không đặt được cookie'); return; }
+              try { sessionStorage.setItem('tripoSessTry', JSON.stringify({ e: acctEmail, t: Date.now() })); } catch (e) { /* bỏ qua */ }
+              keepCred(); try { location.reload(); } catch (e) { /* bỏ qua */ }
+            });
+          });
+        });
+        return 'wait';
+      }
+    }
+    if (sess.st === 'check') {
+      if (looksLoggedIn() && !findInput('password', /password/i)) { if (!sess.liAt) sess.liAt = Date.now(); if (Date.now() - sess.liAt > 1200 || readCredit() !== null) { sess.st = 'same'; return 'done'; } return 'wait'; }
+      sess.liAt = 0;
+      if (Date.now() - sess.at > 9000) { sess.bad = true; trailPush('phiên chung: không vào được'); say('phiên chung của nhóm không còn dùng được (hết hạn hoặc Tripo đã hủy), chuyển sang đăng nhập Google. Bạn đăng nhập 1 lần, script sẽ lưu phiên mới.', 12000); return 'skip'; }
+      return 'wait';
+    }
+    return 'skip';
+  }
+  function uploadSession() {   // vừa đăng nhập xong tài khoản Google (Tampermonkey): chép cookie phiên lên Team Tools để lần sau mọi người vào thẳng
+    if (!HAS_COOKIE || !isGoogleAcct(acctEmail)) return;
+    ckList(function (l) {
+      var c = null; (l || []).forEach(function (x) { if (x && typeof x.value === 'string' && x.value.length >= 20 && !c) c = x; });
+      if (!c || !(c.expirationDate > 0)) { if (c) trailPush('phiên chung: cookie không có hạn, không chép'); return; }
+      if (c.value === sessV) return;
+      try { GM_setValue(SESSKEY, JSON.stringify({ e: acctEmail, v: c.value, x: Math.floor(c.expirationDate), t: Date.now() })); trailPush('đã chép phiên đăng nhập lên Team Tools'); } catch (e) { /* bỏ qua */ }
+    });
+  }
   var gClicked = 0; try { var gj = JSON.parse(sessionStorage.getItem('tripoG') || 'null'); if (gj && gj.e === acctEmail && Date.now() - gj.t < GTTL) gClicked = gj.t; } catch (e) { gClicked = 0; }   // đã bấm nút Google (nhớ qua lần Tripo tự tải lại)
   if (cred.p) tabSave(cred);   // bản riêng của tab có ngay từ đầu (tab khác xóa bản dùng chung cũng không mất)
   var liAt = 0, resumedAt = 0, started = Date.now(), fillAt = 0, settledAt = 0, clicks3 = 0, lastClickAt = 0, typed = { e: 0, p: 0 }, done = false, clicks = { use: 0, login: 0, logout: 0, logoutok: 0 }, lastClick = {};
@@ -1078,25 +1153,23 @@
     //  - đúng tài khoản cần (lời chào "Hi, <tên trước @>!" hoặc tên đã nhớ trỏ về email này): đọc credit, không đăng nhập lại;
     //  - tài khoản khác (hoặc không xác nhận được): ĐĂNG XUẤT rồi đăng nhập lại bằng tài khoản của nhóm. Đăng nhập lại luôn đúng ý muốn nên
     //    không xác nhận được cũng không sao. Để không lặp vô hạn, mỗi email chỉ tự đăng xuất 1 lần trong 3 phút.
+    var sr0 = sessionStep();
+    if (sr0 === 'wait') return false;
+    if (sr0 === 'done') { watchCredit(acctEmail); return finish('đã đăng nhập bằng phiên chung của nhóm.', 6000); }
     if (lo.on) {
       var rs = logoutStep();
       if (rs === 'fail') { try { console.log('[Team Tools] chẩn đoán đăng xuất: ' + lo.diag); } catch (e) { /* bỏ qua */ } return finish('không tự đăng xuất được (script chưa tìm thấy nút đăng xuất của Tripo). Bạn đăng xuất Tripo bằng tay rồi bấm "Mở Tripo Studio" lại nhé. Chẩn đoán: ' + lo.diag, 60000); }
       if (rs === 'gone') { apiEpoch = Date.now() + 500; lo.on = false; lo.gone = true; say('đã đăng xuất, đăng nhập tài khoản ' + acctEmail + '…'); }
       else return false;
     }
-    if (gClicked && isGoogleAcct(acctEmail) && IS_CHROME && !lo.tapDone && !googleButton() && !document.querySelector('iframe[src*="accounts.google.com/gsi/button"]') && !looksLoggedIn() && Date.now() - gClicked > TAP_MS) {   // hộp Google góc phải không hiện/đã tắt: quay về cách cũ (mở khung đăng nhập, bấm nút Google)
-      gClicked = 0; lo.tapDone = 1; try { sessionStorage.removeItem('tripoG'); } catch (e) { /* bỏ qua */ }
-      trailPush('không thấy bấm hộp Google góc phải: mở khung đăng nhập');
-    }
     if (gClicked && isGoogleAcct(acctEmail)) {   // đã bấm nút Google: chờ cửa sổ Google đăng nhập xong rồi Tripo hiện đã đăng nhập
       if (!googleButton() && looksLoggedIn()) {
         if (!liAt) liAt = Date.now();
-        if (Date.now() - liAt > 1500 || readCredit() !== null) { try { GM_deleteValue(GKEY); sessionStorage.removeItem('tripoG'); } catch (e) { /* bỏ qua */ } watchCredit(acctEmail); return finish('đã đăng nhập bằng Google.', 6000); }
+        if (Date.now() - liAt > 1500 || readCredit() !== null) { try { GM_deleteValue(GKEY); sessionStorage.removeItem('tripoG'); } catch (e) { /* bỏ qua */ } uploadSession(); watchCredit(acctEmail); return finish('đã đăng nhập bằng Google.', 6000); }
         return false;
       }
       liAt = 0;
       if (googleButton() && Date.now() - gClicked > 4000) pointAt(googleButton(), 'Chưa thấy cửa sổ Google? BẤM VÀO ĐÂY');   // Firefox chặn cửa sổ tự mở: nhờ người dùng bấm tay
-      if (!googleButton() && IS_CHROME && !lo.tapDone && !document.querySelector('iframe[src*="accounts.google.com/gsi/button"]')) { stopPointer(); say('Bấm vào tài khoản ' + acctEmail + ' trong hộp Google ở GÓC PHẢI TRÊN màn hình (1 cú, Chrome không cho script bấm hộ). Bấm xong script tự làm tiếp.'); return false; }
       if (!googleButton()) { var gf0 = document.querySelector('iframe[src*="accounts.google.com/gsi/button"]'); try { if (gf0) gf0.style.outline = '3px solid #7c5cff'; } catch (e) { /* bỏ qua */ } pointAt(gf0 || ptr.el, 'BẤM VÀO ĐÂY để đăng nhập Google'); say('Bạn bấm tay vào nút "Sign in with Google" (đang có mũi tên chỉ). Script sẽ tự điền email, mật khẩu ở cửa sổ Google.'); return false; }   // Chrome: nút nằm trong khung của Google, không có lớp phủ để script bấm hộ
       say('đang chờ cửa sổ đăng nhập Google… Nếu Firefox báo chặn cửa sổ bật lên: bấm "Tùy chỉnh" → "Cho phép cửa sổ bật lên cho studio.tripo3d.ai" (làm 1 lần), rồi bấm nút Google viền tím.');
       return false;
@@ -1104,7 +1177,7 @@
     if (!lo.gone && Date.now() - lastGreet > 500) {
       lastGreet = Date.now();
       var low = (document.body && document.body.textContent || '').toLowerCase(), gname = readGreetName(), mapped = gname && nameMap()[gname];
-      if (low.indexOf('hi, ' + acctEmail.split('@')[0].toLowerCase() + '!') >= 0 || (gname && gname === acctEmail.split('@')[0].toLowerCase()) || mapped === acctEmail) { watchCredit(acctEmail); return finish('đã đăng nhập sẵn tài khoản này.', 6000); }
+      if (low.indexOf('hi, ' + acctEmail.split('@')[0].toLowerCase() + '!') >= 0 || (gname && gname === acctEmail.split('@')[0].toLowerCase()) || mapped === acctEmail) { uploadSession(); watchCredit(acctEmail); return finish('đã đăng nhập sẵn tài khoản này.', 6000); }
       if (looksLoggedIn()) {
         // Chống lặp vô hạn: tính theo TỪNG TAB Tripo (sessionStorage), không dùng bộ nhớ chung nữa. Bản cũ nhớ chung 3 phút nên lần bấm Đăng nhập
         // thứ hai (dù lần đầu chưa đăng xuất được) bị chặn oan. Mỗi tab mới được thử đăng xuất tối đa 2 lần (reload sau đăng xuất vẫn báo đăng nhập sẵn thì dừng).
@@ -1113,18 +1186,15 @@
         if (cnt >= 2) return finish('đã thử đăng xuất 2 lần mà Tripo vẫn báo đăng nhập sẵn, nên script dừng để khỏi lặp. Bạn đăng xuất Tripo bằng tay (ảnh đại diện góc phải trên → Logout) rồi bấm Đăng nhập lại nhé.', 30000);
         try { sessionStorage.setItem(LKEY, JSON.stringify({ e: acctEmail, t: Date.now(), n: cnt + 1 })); } catch (e) { /* bỏ qua */ }
         say('đang đăng nhập tài khoản khác' + (gname ? ' (' + gname + ')' : '') + ', đăng xuất để vào ' + acctEmail + '…');
+        if (HAS_COOKIE && (cnt === 0 || lo.ckBusy)) {   // Tampermonkey: chỉ xóa cookie tại máy. KHÔNG bấm Logout của Tripo vì nó hủy phiên ở máy chủ, mà phiên của tài khoản Google đang dùng chung cho cả nhóm
+          if (!lo.ckBusy) { lo.ckBusy = 1; trailPush('đăng xuất: xóa cookie phiên'); ckList(function (l) { ckClear(l, function () { keepCred(); try { location.reload(); } catch (e) { /* bỏ qua */ } }); }); }
+          return false;
+        }
         logoutStep();
         return false;
       }
     }
     if (isGoogleAcct(acctEmail) && cred.p) {   // tài khoản đăng nhập bằng Google: bấm nút "Sign in with Google" thay vì form email/mật khẩu
-      if (IS_CHROME && !lo.tapDone && !gClicked && !googleButton() && !document.querySelector('iframe[src*="accounts.google.com/gsi/button"]')) {   // Chrome: chờ người dùng bấm hộp Google góc phải trên (nếu có), chưa mở khung đăng nhập
-        gClicked = Date.now();
-        try { GM_setValue(GKEY, JSON.stringify({ e: cred.e, p: cred.p, t: gClicked })); sessionStorage.setItem('tripoG', JSON.stringify({ e: acctEmail, t: gClicked })); } catch (e) { /* bỏ qua */ }
-        trailPush('Chrome: chờ bấm hộp Google góc phải');
-        say('Bấm vào tài khoản ' + acctEmail + ' trong hộp Google ở GÓC PHẢI TRÊN màn hình (1 cú). Bấm xong script tự làm tiếp.');
-        return false;
-      }
       var gf = document.querySelector('iframe[src*="accounts.google.com/gsi/button"]');
       if (!googleButton() && gf && visible(gf) && !lo.gfAt) lo.gfAt = Date.now();   // Firefox có thêm lớp phủ ngay sau khung: chờ 2 giây cho nó hiện rồi mới coi là kiểu Chrome
       if (!googleButton() && gf && visible(gf) && Date.now() - lo.gfAt > 2000) {   // Chrome: chỉ có khung nút của Google (không có lớp phủ). Script không bấm được trong khung của Google: viền tím nút, "lên cò" cho cửa sổ Google, nhờ người dùng bấm
