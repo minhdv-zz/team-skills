@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.30.5
+// @version      2.30.6
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.30.5';
+  var VER = '2.30.6';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // email các tài khoản BẮT BUỘC đăng nhập bằng Google (không dùng form email/mật khẩu của Tripo). Thêm email vào mảng này nếu có tài khoản kiểu đó
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -387,6 +387,7 @@
     cred = { e: '', p: '' };
   }
   var acctEmail = cred.e, lastGreet = 0;
+  var IS_CHROME = /Chrom(e|ium)\//.test(navigator.userAgent) && !/Firefox\//.test(navigator.userAgent), TAP_MS = 15000;   // Chrome: khi đã đăng nhập Google trong trình duyệt, Tripo tự hiện hộp 'Sign in to tripo3d.ai with google.com' góc phải trên (do Chrome vẽ): bấm 1 cú vào tài khoản là xong, khỏi mở khung đăng nhập
   var gClicked = 0; try { var gj = JSON.parse(sessionStorage.getItem('tripoG') || 'null'); if (gj && gj.e === acctEmail && Date.now() - gj.t < GTTL) gClicked = gj.t; } catch (e) { gClicked = 0; }   // đã bấm nút Google (nhớ qua lần Tripo tự tải lại)
   if (cred.p) tabSave(cred);   // bản riêng của tab có ngay từ đầu (tab khác xóa bản dùng chung cũng không mất)
   var liAt = 0, resumedAt = 0, started = Date.now(), fillAt = 0, settledAt = 0, clicks3 = 0, lastClickAt = 0, typed = { e: 0, p: 0 }, done = false, clicks = { use: 0, login: 0, logout: 0, logoutok: 0 }, lastClick = {};
@@ -1067,6 +1068,10 @@
       if (rs === 'gone') { apiEpoch = Date.now() + 500; lo.on = false; lo.gone = true; say('đã đăng xuất, đăng nhập tài khoản ' + acctEmail + '…'); }
       else return false;
     }
+    if (gClicked && isGoogleAcct(acctEmail) && IS_CHROME && !lo.tapDone && !googleButton() && !document.querySelector('iframe[src*="accounts.google.com/gsi/button"]') && !looksLoggedIn() && Date.now() - gClicked > TAP_MS) {   // hộp Google góc phải không hiện/đã tắt: quay về cách cũ (mở khung đăng nhập, bấm nút Google)
+      gClicked = 0; lo.tapDone = 1; try { sessionStorage.removeItem('tripoG'); } catch (e) { /* bỏ qua */ }
+      trailPush('không thấy bấm hộp Google góc phải: mở khung đăng nhập');
+    }
     if (gClicked && isGoogleAcct(acctEmail)) {   // đã bấm nút Google: chờ cửa sổ Google đăng nhập xong rồi Tripo hiện đã đăng nhập
       if (!googleButton() && looksLoggedIn()) {
         if (!liAt) liAt = Date.now();
@@ -1075,6 +1080,7 @@
       }
       liAt = 0;
       if (googleButton() && Date.now() - gClicked > 4000) pointAt(googleButton(), 'Chưa thấy cửa sổ Google? BẤM VÀO ĐÂY');   // Firefox chặn cửa sổ tự mở: nhờ người dùng bấm tay
+      if (!googleButton() && IS_CHROME && !lo.tapDone && !document.querySelector('iframe[src*="accounts.google.com/gsi/button"]')) { stopPointer(); say('Bấm vào tài khoản ' + acctEmail + ' trong hộp Google ở GÓC PHẢI TRÊN màn hình (1 cú, Chrome không cho script bấm hộ). Bấm xong script tự làm tiếp.'); return false; }
       if (!googleButton()) { var gf0 = document.querySelector('iframe[src*="accounts.google.com/gsi/button"]'); try { if (gf0) gf0.style.outline = '3px solid #7c5cff'; } catch (e) { /* bỏ qua */ } pointAt(gf0 || ptr.el, 'BẤM VÀO ĐÂY để đăng nhập Google'); say('Bạn bấm tay vào nút "Sign in with Google" (đang có mũi tên chỉ). Script sẽ tự điền email, mật khẩu ở cửa sổ Google.'); return false; }   // Chrome: nút nằm trong khung của Google, không có lớp phủ để script bấm hộ
       say('đang chờ cửa sổ đăng nhập Google… Nếu Firefox báo chặn cửa sổ bật lên: bấm "Tùy chỉnh" → "Cho phép cửa sổ bật lên cho studio.tripo3d.ai" (làm 1 lần), rồi bấm nút Google viền tím.');
       return false;
@@ -1096,6 +1102,13 @@
       }
     }
     if (isGoogleAcct(acctEmail) && cred.p) {   // tài khoản đăng nhập bằng Google: bấm nút "Sign in with Google" thay vì form email/mật khẩu
+      if (IS_CHROME && !lo.tapDone && !gClicked && !googleButton() && !document.querySelector('iframe[src*="accounts.google.com/gsi/button"]')) {   // Chrome: chờ người dùng bấm hộp Google góc phải trên (nếu có), chưa mở khung đăng nhập
+        gClicked = Date.now();
+        try { GM_setValue(GKEY, JSON.stringify({ e: cred.e, p: cred.p, t: gClicked })); sessionStorage.setItem('tripoG', JSON.stringify({ e: acctEmail, t: gClicked })); } catch (e) { /* bỏ qua */ }
+        trailPush('Chrome: chờ bấm hộp Google góc phải');
+        say('Bấm vào tài khoản ' + acctEmail + ' trong hộp Google ở GÓC PHẢI TRÊN màn hình (1 cú). Bấm xong script tự làm tiếp.');
+        return false;
+      }
       var gf = document.querySelector('iframe[src*="accounts.google.com/gsi/button"]');
       if (!googleButton() && gf && visible(gf) && !lo.gfAt) lo.gfAt = Date.now();   // Firefox có thêm lớp phủ ngay sau khung: chờ 2 giây cho nó hiện rồi mới coi là kiểu Chrome
       if (!googleButton() && gf && visible(gf) && Date.now() - lo.gfAt > 2000) {   // Chrome: chỉ có khung nút của Google (không có lớp phủ). Script không bấm được trong khung của Google: viền tím nút, "lên cò" cho cửa sổ Google, nhờ người dùng bấm
