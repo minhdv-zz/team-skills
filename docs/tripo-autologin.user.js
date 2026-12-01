@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.30.6
+// @version      2.30.7
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.30.6';
+  var VER = '2.30.7';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // email các tài khoản BẮT BUỘC đăng nhập bằng Google (không dùng form email/mật khẩu của Tripo). Thêm email vào mảng này nếu có tài khoản kiểu đó
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -551,7 +551,23 @@
     }
     return n === 1 ? val : null;
   }
-  function readCredit() { var v = readCreditEn(); if (v === null) v = readCreditLoose(); return v; }
+  // Theo vị trí: ô chữ chỉ gồm một số, nằm CÙNG HÀNG và liền bên TRÁI nút Upgrade (Chrome, cửa sổ rộng: số credit, khối 'Black Friday / Upgrade' là các khối riêng, có icon chen giữa
+  // nên cách đọc theo anh em liền kề thất bại; đồng hồ đếm ngược khuyến mãi cũng làm cách 'quét cả thanh trên' thấy nhiều số rồi bỏ cuộc). Lấy số gần nút Upgrade nhất, không quá 260px.
+  function readCreditNearUpgrade() {
+    var up = findUpgrade(); if (!up) return null;
+    var ru = up.getBoundingClientRect(), cy = ru.top + ru.height / 2, best = null, bestGap = 1e9;
+    var els = document.querySelectorAll('span,div,p,b,strong,font');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i]; if (el.children.length) continue;
+      var t = el.textContent; if (t.length > 10 || !/^\s*\d[\d,]{0,8}\s*$/.test(t)) continue;
+      var r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0 && r.height < 60)) continue;
+      if (Math.abs(r.top + r.height / 2 - cy) > 45) continue;
+      var gap = ru.left - r.right; if (gap < -8 || gap > 260) continue;
+      if (gap < bestGap) { bestGap = gap; best = parseInt(t.replace(/[,\s]/g, ''), 10); }
+    }
+    return best;
+  }
+  function readCredit() { var v = readCreditEn(); if (v === null) v = readCreditNearUpgrade(); if (v === null) v = readCreditLoose(); return v; }
   // Sau khi đăng nhập: đọc credit rồi theo dõi liên tục (mỗi 1,5 giây khi đã có số) để số luôn đúng với tài khoản đang dùng (tạo ảnh bị trừ thì số đổi theo).
   // Dừng ngay khi không còn thấy số (đăng xuất hoặc đổi giao diện), để không ghi nhầm số của tài khoản khác vào email này.
   // Chẩn đoán: liệt kê các ô chữ ngắn ở thanh trên cùng (nơi có số credit) để biết vì sao không đọc được.
