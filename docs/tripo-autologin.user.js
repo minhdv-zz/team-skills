@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.29.2
+// @version      2.29.3
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.29.2';
+  var VER = '2.29.3';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // tài khoản Tripo đăng nhập bằng Google (không có form email/mật khẩu của Tripo)
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -921,7 +921,7 @@
         if (Date.now() - liAt > 1500 || readCredit() !== null) { try { GM_deleteValue(GKEY); sessionStorage.removeItem('tripoG'); } catch (e) { /* bỏ qua */ } watchCredit(acctEmail); return finish('đã đăng nhập bằng Google.', 6000); }
         return false;
       }
-      liAt = 0; say('đang chờ cửa sổ đăng nhập Google…');
+      liAt = 0; say('đang chờ cửa sổ đăng nhập Google… Nếu Firefox báo chặn cửa sổ bật lên: bấm "Tùy chỉnh" → "Cho phép cửa sổ bật lên cho studio.tripo3d.ai" (làm 1 lần), rồi bấm nút Google viền tím.');
       return false;
     }
     if (!lo.gone && Date.now() - lastGreet > 500) {
