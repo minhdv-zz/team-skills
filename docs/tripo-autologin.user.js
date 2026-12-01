@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.30.4
+// @version      2.30.5
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.30.4';
+  var VER = '2.30.5';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // email các tài khoản BẮT BUỘC đăng nhập bằng Google (không dùng form email/mật khẩu của Tripo). Thêm email vào mảng này nếu có tài khoản kiểu đó
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -294,6 +294,7 @@
 
   // ---- Tự tắt hộp quảng cáo "Upgrade your plan" (gói trả phí, Black Friday...) ----
   // Tìm tiêu đề "Upgrade your plan", bấm nút X ở góc phải trên của hộp. Không thấy nút X thì gửi phím Esc, vẫn không được thì ẩn hộp đi.
+  var holdGuardUntil = 0;
   var planGuard = (function () {
     var tries = 0, lastAt = 0, seenAt = 0, TITLE_RE = /^upgrade your plan$/i;
     function vis(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
@@ -335,6 +336,7 @@
       return false;
     }
     function tick() {
+      if (Date.now() < holdGuardUntil) return;   // đang tự mở hộp Membership để đọc hạn gói: đừng đóng
       if (!document.body || document.body.textContent.indexOf('Upgrade your plan') < 0) { tries = 0; return; }   // kiểm tra rẻ trước, không đụng layout
       var now = Date.now(); if (now - lastAt < 400) return; lastAt = now;
       var t = findTitle(); if (!t) { tries = 0; return; }
@@ -580,14 +582,14 @@
         if (m) {
           var mo = +m[2], d = +m[3]; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) continue;
           var out = m[1] + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
-          var up = p; for (var j = 0; j < 4 && up.parentElement && (up.parentElement.textContent.match(/expire/gi) || []).length <= 1; j++) up = up.parentElement;   // đi lên tới khối lớn nhất mà vẫn chỉ chứa đúng dòng Expire này
-          if (/my plan|\bplan\b|\bpro\b/i.test((up.textContent || '').slice(0, 300))) return out;   // dòng nằm trong thẻ gói (My Plan / Pro) được ưu tiên, dòng khác (credit thưởng...) chỉ dùng khi không có
-          if (!first) first = out;
-          break;
+          var card = null; for (var up = p, j = 0; j < 7 && up; up = up.parentElement, j++) { var ut = (up.textContent || '').trim(); if (/^my\s*(plan|credit)/i.test(ut)) { card = /^my\s*plan/i.test(ut) ? 'plan' : 'other'; if (up.textContent.length < 400) break; } }   // thẻ gần nhất bắt đầu bằng "My Plan" (hạn gói) hay "My Credits" (hạn credit thưởng)
+          if (card === 'plan') return out;
+          if (card === null) { var upx = p; for (var jx = 0; jx < 4 && upx.parentElement && (upx.parentElement.textContent.match(/expire/gi) || []).length <= 1; jx++) upx = upx.parentElement; if (/my plan|\bplan\b|\bpro\b/i.test((upx.textContent || '').slice(0, 300))) return out; }   // giao diện đã dịch (không có chữ "My ..."): đoán theo chữ Plan/Pro trong khối nhỏ nhất
+          break;   // dòng Expire của khối khác (vd 'My Credits': credit thưởng 80 hết hạn 28/12) KHÔNG phải hạn gói: bỏ
         }
       }
     }
-    return first;
+    return '';
   }
   function expFromValue(v) {   // chuỗi ngày / giây / mili giây -> 'YYYY-MM-DD' (chỉ nhận năm 2024-2040)
     var dt = null;
@@ -615,6 +617,31 @@
   var expTry = { at: 0, n: 0, popped: false, fresh: false };
   function expInterval() { return expDate ? 60000 : expTry.popped ? 30000 : 2500; }   // chưa có ngày: 2,5 giây/lần; đã thử cả menu mà vẫn không thấy: 30 giây/lần cho nhẹ trang
   function expDue() { return Date.now() - expTry.at >= expInterval(); }
+  function findCreditPill() {   // khối số credit nằm ngay trước nút Upgrade (cùng cách readCreditEn tìm số); bấm vào mở hộp Membership
+    var up = findUpgrade();
+    for (var q = up, j = 0; q && j < 4; q = q.parentElement, j++) {
+      var pv = q.previousElementSibling; if (!pv) continue;
+      if (/^[^\d\s]{0,3}\s*\d[\d,]*$/.test(txt(pv)) && visible(pv)) return pv;
+      break;
+    }
+    return null;
+  }
+  function closeMembership() {   // đóng hộp vừa mở: phím Esc, không được thì bấm nút X ở góc phải trên của hộp
+    var root = document.querySelector('[id^="reka-tabs"]'), dlg = root && root.closest('[role=dialog]');
+    try { ['keydown', 'keyup'].forEach(function (nm) { var ev = function () { return new KeyboardEvent(nm, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }); }; document.dispatchEvent(ev()); if (document.activeElement) document.activeElement.dispatchEvent(ev()); }); } catch (e) { /* bỏ qua */ }
+    setTimeout(function () {
+      try {
+        if (!dlg || !dlg.isConnected || !visible(dlg)) return;
+        var dr = dlg.getBoundingClientRect(), bs = dlg.querySelectorAll('button,[role=button],svg,i,span'), best = null;
+        for (var i = 0; i < bs.length; i++) {
+          var r = bs[i].getBoundingClientRect();
+          if (!(r.width >= 12 && r.width <= 60 && r.height >= 12 && r.height <= 60 && r.left > dr.right - 90 && r.top < dr.top + 90 && (bs[i].textContent || '').trim().length <= 1)) continue;
+          if (!best || r.left > best.getBoundingClientRect().left) best = bs[i];
+        }
+        if (best) click(best.closest('button,[role=button]') || best);
+      } catch (e) { /* bỏ qua */ }
+    }, 600);
+  }
   function checkExpire(email, sentSoFar) {   // gọi định kỳ từ watchCredit sau khi đã gửi credit; trả true nếu vừa đọc được ngày mới
     var now = Date.now();
     if (now - expTry.at < expInterval()) return false;   // có ngày rồi thì cứ 1 phút đọc lại (gia hạn thì đổi)
@@ -622,19 +649,24 @@
     if (expTry.fresh) { expTry.fresh = false; return true; }   // ngày vừa đọc được từ menu ảnh đại diện: báo gửi đi
     var d = readExpire() || apiExpire();
     if (d) { if (d !== expDate) { expDate = d; try { say('hết hạn gói: ' + d + ', đã gửi cho Team Tools.', 4000); } catch (e) { /* bỏ qua */ } return true; } return false; }
-    // Không thấy trên trang: thử mở menu ảnh đại diện một lần (thẻ My Plan có thể nằm trong đó), đọc rồi đóng lại. Chỉ khi chính script vừa đăng nhập.
-    if (!expDate && !expTry.popped && !passive && sentSoFar && ++expTry.n >= 3) {
-      var av = exactAvatar();
-      if (av && av.getAttribute('aria-expanded') !== 'true') {
-        expTry.popped = true; try { click(av); } catch (e) { /* bỏ qua */ }
-        setTimeout(function () {
-          var d2 = readExpire() || apiExpire(); if (d2 && d2 !== expDate) { expDate = d2; expTry.fresh = true; expTry.at = 0; }
-          try { var av2 = exactAvatar(); if (av2 && av2.getAttribute('aria-expanded') === 'true') click(av2); } catch (e) { /* bỏ qua */ }
-          var av3 = null; try { av3 = exactAvatar(); } catch (e) { /* bỏ qua */ }
-          if (av3 && av3.getAttribute('aria-expanded') === 'true')   // lần bấm lại chưa đóng được thì mới gửi Esc
-          try { ['keydown', 'keyup'].forEach(function (nm) { document.dispatchEvent(new KeyboardEvent(nm, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true })); }); } catch (e) { /* bỏ qua */ }
-          if (!d2) { var pc = ''; try { var avx = exactAvatar(), bx = avx && document.getElementById(avx.getAttribute('aria-controls') || ''); pc = bx ? (bx.textContent || '').replace(/\s+/g, ' ').slice(0, 160) : ''; } catch (e) { /* bỏ qua */ } say('chưa đọc được hạn gói. Menu avatar: ' + (pc || '(không mở được)') + ' || API: ' + expSummary(), 60000); }
-        }, 900);
+    // Không thấy trên trang: hạn gói nằm trong hộp "Membership" (thẻ My Plan: <p>Expire 2026-12-30</p>), mở bằng cách bấm khối số credit cạnh nút Upgrade.
+    // Mở một lần, đọc, đóng lại. Chỉ khi chính script vừa đăng nhập (không đụng tab người dùng tự mở).
+    if (!expDate && !expTry.popped && !passive && sentSoFar && ++expTry.n >= 2) {
+      var pill = findCreditPill();
+      if (pill) {
+        expTry.popped = true; holdGuardUntil = now + 9000;
+        try { click(pill); } catch (e) { /* bỏ qua */ }
+        var t0 = Date.now(), tabClicked = false, piv = setInterval(function () {
+          var d2 = readExpire(), tabs = document.querySelectorAll('[role=tab]'), tb = null;
+          for (var i = 0; i < tabs.length; i++) if (/^membership$/i.test((tabs[i].textContent || '').trim())) tb = tabs[i];
+          if (!d2 && tb && !tabClicked && tb.getAttribute('aria-selected') !== 'true' && tb.getAttribute('data-state') !== 'active') { tabClicked = true; try { click(tb); } catch (e) { /* bỏ qua */ } return; }
+          if (d2 || Date.now() - t0 > 7000) {
+            clearInterval(piv);
+            if (d2 && d2 !== expDate) { expDate = d2; expTry.fresh = true; expTry.at = 0; }
+            if (!d2) { var dg = ''; try { var dl = document.querySelector('[role=dialog]'); dg = dl ? (dl.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '(không có hộp nào mở)'; } catch (e) { /* bỏ qua */ } say('chưa đọc được hạn gói. Hộp sau khi bấm số credit: ' + dg + ' || API: ' + expSummary(), 60000); }
+            closeMembership();
+          }
+        }, 300);
       }
     }
     return false;
