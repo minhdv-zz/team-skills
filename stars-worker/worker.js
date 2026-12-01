@@ -110,7 +110,7 @@ async function logEvs(env, items, who) {
 // credit nằm ở khóa KV riêng (bản đồ id -> {c, t}) để không ghi đè danh sách tài khoản khi nhiều người thao tác cùng lúc
 const getCredits = async (env) => (await env.STARS.get("tripo:credits", "json")) || {};
 const pub = (a, cm) => ({ id: a.id, email: a.email, note: a.note || "", status: a.status, usedBy: a.usedBy || "", usedAt: a.usedAt || 0,
-  addedBy: a.addedBy || "", addedAt: a.addedAt || 0, emptyAt: a.emptyAt || 0,
+  addedBy: a.addedBy || "", addedAt: a.addedAt || 0, emptyAt: a.emptyAt || 0, hidden: !!a.hidden,
   credit: cm && cm[a.id] ? cm[a.id].c : null, creditAt: cm && cm[a.id] ? cm[a.id].t : 0 });
 const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 const validId = (v) => typeof v === "string" && /^[a-f0-9]{10}$/.test(v);
@@ -305,7 +305,7 @@ async function tripo(req, env, url) {
   if (op === "locks" || op === "unlock") { const g = env.GUARD.get(env.GUARD.idFromName("tripo")); if (op === "unlock" && typeof b.scope === "string" && /^(g|ip:[0-9a-fA-F:.]{1,45}|em:[^\s]{3,120})$/.test(b.scope)) return json(await g.unlockOne(b.scope)); return json(op === "unlock" ? await g.unlock() : await g.status()); }   // admin đã đăng nhập (qua đủ Gmail + mật khẩu admin, vẫn bị đếm lần sai) xem / gỡ khóa thẳng trong trang, không cần mã TRIPO_ADMIN
 
   if (op === "list") {
-    const accsP = getAccounts(env);
+    const accsP = getAccounts(env).then((l) => (isAdmin ? l : l.filter((x) => !x.hidden)));   // tài khoản admin đã ẩn: thành viên không thấy (cũng không tính vào bảng credit của họ)
     const [st, accs, members, admins] = await Promise.all([accsP.then((a) => stats(env, cm, new Set(a.map((x) => x.id)), new Set(a.filter((x) => x.status === "empty").map((x) => x.id)))), accsP, isAdmin ? getMembers(env) : null, isAdmin ? getAdmins(env) : null]);   // đọc song song, không nối đuôi nhau
     // thành viên thường thấy bảng credit theo tháng (theo yêu cầu chủ) nhưng không thấy nhật ký gần đây và danh sách người đã lấy từng tài khoản
     return json({ admin: isAdmin, accounts: accs.map(P), stats: isAdmin ? st : { months: st.months, recent: [] }, members: members || undefined, admins: admins || undefined });
@@ -339,15 +339,15 @@ async function tripo(req, env, url) {
       accs.push(a); added.push(a);
     }
     if (added.length) { await putAccounts(env, accs); await logEvs(env, added.map((a) => ["add", a]), who); }
-    return json({ added: added.length, skipped, accounts: accs.map(P), stats: await stats(env, cm, new Set(accs.map((a) => a.id)), new Set(accs.filter((a) => a.status === "empty").map((a) => a.id))) });
+    return json({ added: added.length, skipped, accounts: accs.filter((x) => isAdmin || !x.hidden).map(P), stats: await stats(env, cm, new Set(accs.map((a) => a.id)), new Set(accs.filter((a) => a.status === "empty").map((a) => a.id))) });
   }
 
   if (op === "claim") {
     const accs = await getAccounts(env);
     // Cả nhóm dùng chung một tài khoản cho tới khi nó bị đánh dấu "đã hết": còn tài khoản "đang dùng" thì cấp lại đúng tài khoản đó
     // (nếu có nhiều, lấy cái dùng gần nhất). Chỉ khi không còn cái nào đang dùng mới lấy tài khoản còn dùng được kế tiếp (thêm vào sớm nhất).
-    const cur = accs.filter((a) => a.status === "using").sort((x, y) => (y.usedAt || 0) - (x.usedAt || 0))[0];
-    const pick = cur || accs.filter((a) => a.status === "ok")
+    const cur = accs.filter((a) => a.status === "using" && !a.hidden).sort((x, y) => (y.usedAt || 0) - (x.usedAt || 0))[0];
+    const pick = cur || accs.filter((a) => a.status === "ok" && !a.hidden)
       .sort((x, y) => (x.addedAt || 0) - (y.addedAt || 0) || x.email.localeCompare(y.email))[0];
     if (!pick) return json({ error: "Hết tài khoản còn dùng được" }, 409);
     const password = await unseal(env, pick.secret); // giải mã trước, lỗi thì chưa đổi trạng thái
@@ -358,10 +358,10 @@ async function tripo(req, env, url) {
 
   if (!validId(b.id)) return json({ error: "bad id" }, 400);
   const accs = await getAccounts(env), i = accs.findIndex((x) => x.id === b.id), a = accs[i];
-  if (!a) return json({ error: "không thấy tài khoản" }, 404);
+  if (!a || (a.hidden && !isAdmin)) return json({ error: "không thấy tài khoản" }, 404);   // tài khoản đã ẩn: thành viên coi như không có
 
   if (op === "update") {
-    if (!isAdmin && (b.note !== undefined || b.status !== "empty")) return json({ error: "Chỉ admin đổi được mục này" }, 403); // thành viên thường chỉ được báo "đã hết credit"
+    if (!isAdmin && (b.note !== undefined || b.hidden !== undefined || b.status !== "empty")) return json({ error: "Chỉ admin đổi được mục này" }, 403); // thành viên thường chỉ được báo "đã hết credit"
     let ev = null;
     if (b.status !== undefined) {
       if (!["ok", "using", "empty"].includes(b.status)) return json({ error: "bad status" }, 400);
@@ -371,6 +371,11 @@ async function tripo(req, env, url) {
       a.status = b.status;
     }
     if (b.note !== undefined) a.note = str(b.note, 200);
+    if (b.hidden !== undefined) {   // admin ẩn / hiện tài khoản với thành viên
+      a.hidden = !!b.hidden;
+      if (a.hidden && a.status === "using") { a.status = "ok"; a.usedBy = ""; }   // đang là tài khoản chung mà bị ẩn thì thôi "đang dùng", lần Lấy kế tiếp sẽ sang tài khoản khác
+      ev = a.hidden ? "hide" : "show";
+    }
     await putAccounts(env, accs);
     if (ev) await logEvs(env, [[ev, a]], who);
     return json({ account: P(a) });
@@ -395,6 +400,11 @@ async function tripo(req, env, url) {
       a.status = "empty"; a.emptyAt = now; a.usedBy = "";
       await putAccounts(env, accs);
       await logEvs(env, [["empty", a]], "tự động (credit " + c + ")");
+    }
+    else if (c >= AUTO_EMPTY_BELOW && a.status === "empty" && old && old.c < AUTO_EMPTY_BELOW) {   // credit vừa tăng từ dưới 10 lên 10 trở lên (được nạp lại, vd sang tháng mới; người bấm hết tay khi còn credit thì không bị lật lại): tự trả về "còn dùng được", vì admin không còn nút Còn lại
+      a.status = "ok"; a.emptyAt = 0;
+      await putAccounts(env, accs);
+      await logEvs(env, [["ok", a]], "tự động (credit " + c + ")");
     }
     return json({ credit: cm[a.id].c, creditAt: cm[a.id].t, status: a.status });
   }

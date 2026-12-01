@@ -734,7 +734,7 @@ document.addEventListener('team-tripo-credit', function(){ if($('tpMain').style.
 // cập nhật cả trạng thái tài khoản và bảng Credit theo tháng, không đụng hộp đang mở của người đang xem.
 var tpPolling = false, tpPollSig = null;
 function tpPollCredit(){
-  if(tpPolling || document.hidden || !TP.accs.length || $('tpMain').style.display === 'none') return;
+  if(tpPolling || document.hidden || $('tpMain').style.display === 'none') return;
   tpPolling = true;
   tpCall('list').then(function(j){
     if(!j.accounts) return;
@@ -801,18 +801,19 @@ function tpRenderList(){
     var who = TP.stats && TP.stats.claimers ? (TP.stats.claimers[x.email] || []) : null;   // danh sách tên đã gộp theo người   // máy chủ cũ chưa báo thì giữ chip trạng thái như trước
     var stTxt = x.status === 'ok' ? 'Còn dùng được' : x.status === 'using' ? 'Đang dùng' + (x.usedBy ? ': ' + x.usedBy : '') + ' \u00b7 ' + tpAgo(x.usedAt) : 'Đã hết credit' + (x.emptyAt ? ' \u00b7 ' + tpAgo(x.emptyAt) : '');
     var cls2 = x.status === 'ok' ? 'ok' : x.status === 'using' ? 'wait' : 'bad';
-    var chipHtml = x.status === 'empty' ? '<span class="chip bad">' + esc(stTxt) + '</span>' : (adm && who && who.length ? '<span class="chip ' + cls2 + '" title="' + esc('Đã lấy: ' + who.join(', ')) + '">' + who.length + ' người đã lấy</span>' : '');   // ai cũng bấm được mọi tài khoản nên bỏ chip Đang dùng / Còn dùng được; chỉ giữ chip Đã hết credit và (admin) số người đã lấy
+    var hidChip = adm && x.hidden ? '<span class="chip wait" title="Thành viên không thấy tài khoản này">Đã ẩn với thành viên</span> ' : '';   // chỉ admin thấy tài khoản ẩn nên chip này chỉ hiện với admin
+    var chipHtml = hidChip + (x.status === 'empty' ? '<span class="chip bad">' + esc(stTxt) + '</span>' : (adm && who && who.length ? '<span class="chip ' + cls2 + '" title="' + esc('Đã lấy: ' + who.join(', ')) + '">' + who.length + ' người đã lấy</span>' : ''));   // ai cũng bấm được mọi tài khoản nên bỏ chip Đang dùng / Còn dùng được; chỉ giữ chip Đã hết credit và (admin) số người đã lấy
     var btn = function(act, label, cls){ return '<button' + (cls ? ' class="' + cls + '"' : '') + ' data-act="' + act + '" data-id="' + esc(x.id) + '">' + label + '</button>'; };
-    return '<div class="card" style="margin-bottom:8px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px">'
+    return '<div class="card" style="margin-bottom:8px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px' + (x.hidden ? ';opacity:.55' : '') + '">'
       + '<div style="flex:1;min-width:220px"><b style="word-break:break-all">' + (x.email ? esc(x.email) : '<span class="fine" style="margin:0;font-weight:400">(tài khoản đã hết credit)</span>') + '</b>' + (x.note ? '<div class="fine" style="margin:0">' + esc(x.note) + '</div>' : '') + (chipHtml ? '<div style="margin-top:4px">' + chipHtml + '</div>' : '') + '</div>'
       + '<div style="min-width:96px;text-align:center" title="' + (x.creditAt ? 'Cập nhật ' + tpAgo(x.creditAt) : 'Chưa đọc được. Bấm Xem để mở Tripo, số sẽ tự cập nhật.') + '">'
       + (x.status === 'empty' ? '<span style="font-size:20px;font-weight:700;color:#ffb4ac">&#9889; 0</span>' : x.credit === null || x.credit === undefined ? '<span class="fine" style="margin:0">&#9889; chưa có</span>' : (Date.now() - x.creditAt > 3 * 3600 * 1000 ? '<span style="font-size:20px;font-weight:700;color:var(--muted,#8b949e);opacity:.7">&#9889; ' + x.credit + '</span><div class="fine" style="margin:0;color:#e3b341">số cũ &middot; ' + tpAgo(x.creditAt) + '</div>' : '<span style="font-size:20px;font-weight:700;color:' + (x.credit === 0 ? '#ffb4ac' : '#e3b341') + '">&#9889; ' + x.credit + '</span><div class="fine" style="margin:0">' + tpAgo(x.creditAt) + '</div>')) + '</div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (adm ? btn('reveal', 'Xem') : '')   // Xem/Xóa chỉ hiện với admin; thành viên chỉ ẩn trên giao diện, quyền thật do máy chủ chặn
       + btn('login', 'Đăng nhập Tripo', 'pri')   // mọi người bấm được mọi tài khoản, không còn quy tắc hết tài khoản này mới tới tài khoản sau
-      + (!adm ? '' : x.status !== 'empty' ? btn('empty', 'Đã hết credit') : btn('ok', 'Còn lại')) + (adm ? btn('delete', 'Xóa', 'danger') : '') + '</div></div>';
+      + (!adm ? '' : x.hidden ? btn('show', 'Hiện') : btn('hide', 'Ẩn')) + (adm ? btn('delete', 'Xóa', 'danger') : '') + '</div></div>';
   }).join('');
   $('tpList').innerHTML = rows || '<div class="card">Chưa có tài khoản nào. Mở mục &ldquo;Thêm tài khoản mới&rdquo; bên dưới.</div>';
-  var names = { claim: 'lấy', login: 'đăng nhập Tripo', empty: 'đánh dấu hết', add: 'thêm', del: 'xóa' };
+  var names = { claim: 'lấy', login: 'đăng nhập Tripo', empty: 'đánh dấu hết', ok: 'đánh dấu còn credit', hide: 'ẩn', show: 'hiện', add: 'thêm', del: 'xóa' };
   var rec = TP.stats ? TP.stats.recent : [];
   $('tpLog').innerHTML = rec.length ? rec.map(function(e){ return '<div>' + tpAgo(e.t) + ': <b>' + esc(e.who || '?') + '</b> ' + (names[e.type] || esc(e.type)) + ' ' + esc(e.email) + '</div>'; }).join('') : (tpIsAdmin() ? 'Chưa có.' : 'Chỉ admin xem được.');
 }
@@ -869,7 +870,7 @@ function tpCloseCred(){ TP_SEQ++; tpPending(false); $('tpmAll').style.display = 
 var TP_CLAIM_ID = '';
 var TP_NOTE = 'Cả nhóm dùng chung tài khoản đang chọn. Hết credit thì bấm Đã hết credit bên dưới để chuyển sang tài khoản tiếp theo.';   // một câu cố định: chọn qua lại không làm chữ đổi
 function tpRenderAll(cur, only){   // danh sách mọi tài khoản còn credit (email + credit): tích chọn tài khoản cả nhóm sẽ dùng, rồi dùng các nút bên dưới
-  var box = $('tpmAll'), a = only ? [] : (TP.accs || []).filter(function(x){ return x.status !== 'empty' && x.email; }), md = box.parentNode;
+  var box = $('tpmAll'), a = only ? [] : (TP.accs || []).filter(function(x){ return x.status !== 'empty' && x.email && !x.hidden; }), md = box.parentNode;
   var hide = a.length ? 'none' : '';   // có danh sách thì ô Email đơn ở trên thừa (email vẫn nằm trong #tpmEmail để đăng nhập)
   $('tpmEmailLbl').style.display = hide; $('tpmEmailBox').style.display = hide || 'flex';
   if(!a.length){ box.style.display = 'none'; box.innerHTML = ''; md.style.width = ''; return; }
@@ -1178,6 +1179,7 @@ $('tripo').addEventListener('click', function(e){
   }); });
   else if(act === 'delete'){ if(!confirm('Xóa tài khoản ' + acc.email + ' khỏi danh sách chung? Không hoàn tác được.')) return;
     tpGuard(function(){ return tpCall('delete', { id: id }).then(tpLoad); }); }
+  else if(act === 'hide' || act === 'show') tpGuard(function(){ return tpCall('update', { id: id, hidden: act === 'hide' }).then(function(){ toast(act === 'hide' ? 'Đã ẩn ' + acc.email + ' với thành viên' : 'Đã hiện ' + acc.email + ' với thành viên', true); return tpLoad(); }); });
   else tpGuard(function(){ return tpCall('update', { id: id, status: act }).then(tpLoad); });
 });
 function setTab(t){
