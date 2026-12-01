@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.29.1
+// @version      2.29.2
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.29.1';
+  var VER = '2.29.2';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // tài khoản Tripo đăng nhập bằng Google (không có form email/mật khẩu của Tripo)
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -653,9 +653,9 @@
     return null;
   }
   // "Use Password": <button class="ui-button ..." type="button"><span data-slot="label" class="... truncate ...">Use Password</span></button>
-  // Nút Google của Tripo: iframe của Google + một div trong suốt phủ lên (div#gsi_..._overlay, role=button) nhận cú bấm
+  // Nút Google của Tripo: iframe của Google + một div trong suốt phủ lên (div#gsi_<số>_<số>-overlay, role=button; id thật dùng dấu gạch NGANG) nhận cú bấm
   function googleButton() {
-    var els = document.querySelectorAll('div[id^="gsi_"][id$="_overlay"]');
+    var els = document.querySelectorAll('div[id^="gsi_"][id$="-overlay"], div[id^="gsi_"][id$="_overlay"]');
     for (var i = 0; i < els.length; i++) if (visible(els[i])) return els[i];
     return null;
   }
@@ -953,6 +953,10 @@
     }
     var up = isGoogleAcct(acctEmail) ? null : (exactUsePassword() || findText(/^use password$/));
     if (up) { if (clickLimited('use', up)) say('bấm "Use Password"…'); return false; }
+    if (isGoogleAcct(acctEmail)) {   // tài khoản Google: modal đã mở (đang tải nút Google) thì chỉ chờ; chỉ bấm "Log in" 1 lần mỗi 8 giây. Bấm lại nhiều lần làm Tripo dựng lại nút Google, nút nháy chữ Anh/Việt liên tục.
+      if (document.querySelector('iframe[src*="accounts.google.com/gsi/button"]') || findText(/^continue with email$/)) { say('đã mở khung đăng nhập, chờ nút Google…'); return false; }
+      if (lastClick.login && Date.now() - lastClick.login < 8000) return false;
+    }
     if (!findInput('email', /e-?mail/i)) {   // chưa có form nào mới bấm nút đăng nhập ở đầu trang
       var lg = exactLoginButton() || findText(LOGIN_RE);
       if (lg) { if (clickLimited('login', lg)) say('bấm nút đăng nhập…'); }
