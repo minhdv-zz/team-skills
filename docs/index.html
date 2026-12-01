@@ -829,20 +829,31 @@ function tpAutoOn(){
   return true;
 }
 // Nút "Cập nhật script": mở link cài của nhánh main kèm tham số ?v=<giờ> để vượt cache ~5 phút của raw.githubusercontent (Violentmonkey nhận link .user.js có tham số). Không dùng API GitHub vì giới hạn 60 lượt/giờ/IP mà cả nhóm chung IP.
+// Có bản mới (số bản mới nhất > số bản đang cài, hoặc chưa cài) thì nút đổi sang màu vàng và LUÔN hiện cho tới khi cập nhật. Số bản mới nhất được nhớ lại, kiểm tra lại mỗi 60 giây và khi quay lại tab.
 (function(){
   var BASE = 'https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js';
+  var latest = '';
   function cur(){ var v = document.documentElement.getAttribute('data-tripo-autologin'); return v === '1' ? 'cũ' : (v || ''); }
-  function show(latest){
-    var c = cur(), el = $('tpUpdVer'); if(!el) return;
+  function newer(a, b){ var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for(var i = 0; i < 3; i++){ var p = x[i] || 0, q = y[i] || 0; if(p !== q) return p > q; } return false; }
+  function show(){
+    var c = cur(), el = $('tpUpdVer'), btn = $('tpUpd'); if(!el || !btn) return;
+    var upd = !!latest && (!c || c === 'cũ' || newer(latest, c));
     el.textContent = (c ? 'Đang cài: v' + c : 'Chưa thấy script') + (latest ? ' · mới nhất: v' + latest : '');
-    el.style.color = c && latest && c !== latest ? '#e3b341' : '';
+    el.style.color = upd ? '#e3b341' : '';
+    btn.innerHTML = upd ? '&#8635; Có bản mới v' + latest + ' &mdash; bấm để cập nhật' : '&#8635; Cập nhật script';
+    btn.style.cssText = upd ? 'background:#e3b341;color:#1a1500;border-color:#e3b341;font-weight:700;box-shadow:0 0 0 3px #e3b34155' : '';
+  }
+  function check(){
+    fetch(BASE + '?v=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); }).then(function(t){
+      var m = /@version\s+([0-9.]+)/.exec(t); if(m){ latest = m[1]; show(); }
+    }).catch(function(){ /* không tra được: giữ số đã biết */ });
   }
   $('tpUpd').addEventListener('click', function(){ this.href = BASE + '?v=' + Date.now(); });   // đổi link ngay lúc bấm (đồng bộ, không bị chặn cửa sổ)
-  show('');
-  setTimeout(function(){ show(''); }, 1500);   // script gắn dấu hiệu sau khi trang tải
-  fetch(BASE + '?v=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); }).then(function(t){
-    var m = /@version\s+([0-9.]+)/.exec(t); show(m ? m[1] : '');
-  }).catch(function(){ /* không tra được: chỉ không hiện số bản mới nhất */ });
+  show();
+  setTimeout(show, 1500);   // script gắn dấu hiệu sau khi trang tải
+  setInterval(show, 3000);  // số bản đang cài đổi sau khi cài xong: cập nhật hiển thị
+  check(); setInterval(check, 60000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden){ show(); check(); } });
 })();
 function tpDiag(){   // báo thẳng trang có thấy script không, để người dùng biết vì sao bấm Đăng nhập chưa mở Tripo
   var v = document.documentElement.getAttribute('data-tripo-autologin'), d = $('tpmDiag'); if(!d) return;
