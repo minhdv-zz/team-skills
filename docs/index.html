@@ -838,7 +838,7 @@ function tpAutoOn(){
   function show(){
     var c = cur(), el = $('tpUpdVer'), btn = $('tpUpd'); if(!el || !btn) return;
     var upd = !!latest && (!c || c === 'cũ' || newer(latest, c));
-    el.textContent = (c ? 'Đang cài: v' + c : 'Chưa thấy script') + (latest ? ' · mới nhất: v' + latest : '');
+    el.textContent = (c ? 'Đang cài: v' + c : 'Chưa thấy script') + (upd ? ' · mới nhất: v' + latest : '');   // đã là bản mới nhất thì không nhắc "mới nhất" nữa
     el.style.color = upd ? '#e3b341' : '';
     btn.innerHTML = upd ? '&#8635; Có bản mới v' + latest + ' &mdash; bấm để cập nhật' : '&#8635; Cập nhật script';
     btn.style.cssText = upd ? 'background:#e3b341;color:#1a1500;border-color:#e3b341;font-weight:700;box-shadow:0 0 0 3px #e3b34155' : '';
