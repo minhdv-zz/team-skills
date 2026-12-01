@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.29.0
+// @version      2.29.1
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.29.0';
+  var VER = '2.29.1';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // tài khoản Tripo đăng nhập bằng Google (không có form email/mật khẩu của Tripo)
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -141,6 +141,7 @@
         var c = gbtn('#__never__', /^(continue|tiếp tục|allow|cho phép)$/); if (c) { gDone.consent = 1; gsay('bấm Tiếp tục…'); gclick(c); }
       }
     };
+    var gArm = setInterval(function () { if (document.body) { clearInterval(gArm); gsay('đã nhận việc, đang tìm ô/nút cần bấm…'); } }, 50);   // báo ngay để biết script có chạy trên trang Google này không
     var giv = setInterval(function () {
       if (Date.now() - gt0 > GTTL) { clearInterval(giv); try { GM_deleteValue(GKEY); } catch (e) { /* bỏ qua */ } gsay('hết 2 phút, bạn tự đăng nhập Google nhé.'); return; }
       try { gstep(); } catch (e) { /* bỏ qua */ }
