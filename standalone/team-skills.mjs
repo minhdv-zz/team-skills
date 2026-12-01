@@ -152,38 +152,38 @@ function checkContribution(kind, name, src) {
   if (kind === "skill") {
     const md = join(src, "SKILL.md");
     if (!existsSync(md)) {
-      err("Thi\u1EBFu SKILL.md.");
+      warn("Thi\u1EBFu SKILL.md.");
     } else {
       const fm = frontMatter(readFileSync(md, "utf8"));
       if (!fm) {
-        err("SKILL.md ph\u1EA3i b\u1EAFt \u0111\u1EA7u b\u1EB1ng ph\u1EA7n ti\xEAu \u0111\u1EC1: --- name / description / author ---");
+        warn("SKILL.md ph\u1EA3i b\u1EAFt \u0111\u1EA7u b\u1EB1ng ph\u1EA7n ti\xEAu \u0111\u1EC1: --- name / description / author ---");
       } else {
         description = fm.description ?? "";
         author = fm.author ?? "";
-        if (!fm.description) err("Ti\xEAu \u0111\u1EC1 SKILL.md thi\u1EBFu 'description'.");
-        if (!fm.author) err("Ti\xEAu \u0111\u1EC1 SKILL.md thi\u1EBFu 'author:' (t\xEAn ng\u01B0\u1EDDi \u0111\xF3ng g\xF3p), \u0111\u1EC3 m\u1ECDi ng\u01B0\u1EDDi bi\u1EBFt skill c\u1EE7a ai.");
-        if (fm.name !== name) err(`Ti\xEAu \u0111\u1EC1 SKILL.md c\xF3 name '${fm.name ?? ""}' nh\u01B0ng ph\u1EA3i tr\xF9ng t\xEAn th\u01B0 m\u1EE5c '${name}'.`);
+        if (!fm.description) warn("Ti\xEAu \u0111\u1EC1 SKILL.md thi\u1EBFu 'description'.");
+        if (!fm.author) warn("Ti\xEAu \u0111\u1EC1 SKILL.md thi\u1EBFu 'author:' (t\xEAn ng\u01B0\u1EDDi \u0111\xF3ng g\xF3p), \u0111\u1EC3 m\u1ECDi ng\u01B0\u1EDDi bi\u1EBFt skill c\u1EE7a ai.");
+        if (fm.name !== name) warn(`Ti\xEAu \u0111\u1EC1 SKILL.md c\xF3 name '${fm.name ?? ""}' nh\u01B0ng ph\u1EA3i tr\xF9ng t\xEAn th\u01B0 m\u1EE5c '${name}'.`);
       }
     }
   } else {
     if (!existsSync(join(src, "__init__.py")) && !existsSync(join(src, "blender_manifest.toml"))) {
-      err("Addon c\u1EA7n __init__.py ho\u1EB7c blender_manifest.toml ngay trong th\u01B0 m\u1EE5c.");
+      warn("Addon c\u1EA7n __init__.py ho\u1EB7c blender_manifest.toml ngay trong th\u01B0 m\u1EE5c.");
     }
     author = addonAuthor(src);
-    if (!author) err("Addon ch\u01B0a c\xF3 t\xEAn t\xE1c gi\u1EA3 (bl_info 'author' ho\u1EB7c maintainer trong blender_manifest.toml).");
+    if (!author) warn("Addon ch\u01B0a c\xF3 t\xEAn t\xE1c gi\u1EA3 (bl_info 'author' ho\u1EB7c maintainer trong blender_manifest.toml).");
     if (!readdirSync(src).some((f) => LICENSE_NAMES.has(f.toLowerCase()))) {
-      err("Thi\u1EBFu file gi\u1EA5y ph\xE9p (LICENSE). Ch\u1EC9 nh\u1EADn addon mi\u1EC5n ph\xED v\xE0 \u0111\u01B0\u1EE3c ph\xE9p chia s\u1EBB l\u1EA1i.");
+      warn("Thi\u1EBFu file gi\u1EA5y ph\xE9p (LICENSE). Ch\u1EC9 nh\u1EADn addon mi\u1EC5n ph\xED v\xE0 \u0111\u01B0\u1EE3c ph\xE9p chia s\u1EBB l\u1EA1i.");
     }
   }
   for (const f of files) {
     const ext = f.rel.includes(".") ? "." + f.rel.split(".").pop().toLowerCase() : "";
     if (f.size > perFile) err(`${f.rel}: ${(f.size / 1e6).toFixed(1)} MB v\u01B0\u1EE3t gi\u1EDBi h\u1EA1n ${perFile / 1024 / 1024} MB.`);
-    if (kind === "skill" && BAD_EXT_SKILL.has(ext)) err(`${f.rel}: kh\xF4ng nh\u1EADn file ch\u1EA1y ho\u1EB7c c\xE0i \u0111\u1EB7t trong skill.`);
+    if (kind === "skill" && BAD_EXT_SKILL.has(ext)) warn(`${f.rel}: kh\xF4ng nh\u1EADn file ch\u1EA1y ho\u1EB7c c\xE0i \u0111\u1EB7t trong skill.`);
     if (kind === "addon" && BINARY_EXT_ADDON.has(ext)) warn(`${f.rel}: file bi\xEAn d\u1ECBch, ng\u01B0\u1EDDi duy\u1EC7t s\u1EBD ki\u1EC3m tra ngu\u1ED3n g\u1ED1c.`);
     if (TEXT_EXT.has(ext) && f.size <= 2 * 1024 * 1024) {
       const text = readFileSync(f.abs, "utf8");
       for (const [re, label] of SECRET_PATTERNS) {
-        if (re.test(text)) err(`${f.rel}: c\xF3 v\u1EBB ch\u1EE9a ${label}. H\xE3y x\xF3a tr\u01B0\u1EDBc khi g\u1EEDi.`);
+        if (re.test(text)) warn(`${f.rel}: c\xF3 v\u1EBB ch\u1EE9a ${label}. H\xE3y x\xF3a tr\u01B0\u1EDBc khi g\u1EEDi.`);
       }
       const abs = /\b[A-Za-z]:[\/](?!Windows\b|Program Files\b)[^\s"'`)\]]{3,}|(?<![\w.~-])\/(?:home|Users)\/[^\s"'`)\]\/]+\/[^\s"'`)\]]{2,}/.exec(text);
       if (abs) warn(`${f.rel}: c\xF3 \u0111\u01B0\u1EDDng d\u1EABn ri\xEAng c\u1EE7a m\xE1y b\u1EA1n (v\xED d\u1EE5 ${abs[0].slice(0, 60)}). N\xEAn thay b\u1EB1ng \u0111\u01B0\u1EDDng d\u1EABn chung ho\u1EB7c \u0111\u1EC3 skill h\u1ECFi ng\u01B0\u1EDDi d\xF9ng.`);

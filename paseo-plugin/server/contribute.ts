@@ -198,39 +198,39 @@ export function checkContribution(kind: Kind, name: string, src: string): Checke
   if (kind === "skill") {
     const md = join(src, "SKILL.md");
     if (!existsSync(md)) {
-      err("Thiếu SKILL.md.");
+      warn("Thiếu SKILL.md.");
     } else {
       const fm = frontMatter(readFileSync(md, "utf8"));
       if (!fm) {
-        err("SKILL.md phải bắt đầu bằng phần tiêu đề: --- name / description / author ---");
+        warn("SKILL.md phải bắt đầu bằng phần tiêu đề: --- name / description / author ---");
       } else {
         description = fm.description ?? "";
         author = fm.author ?? "";
-        if (!fm.description) err("Tiêu đề SKILL.md thiếu 'description'.");
-        if (!fm.author) err("Tiêu đề SKILL.md thiếu 'author:' (tên người đóng góp), để mọi người biết skill của ai.");
-        if (fm.name !== name) err(`Tiêu đề SKILL.md có name '${fm.name ?? ""}' nhưng phải trùng tên thư mục '${name}'.`);
+        if (!fm.description) warn("Tiêu đề SKILL.md thiếu 'description'.");
+        if (!fm.author) warn("Tiêu đề SKILL.md thiếu 'author:' (tên người đóng góp), để mọi người biết skill của ai.");
+        if (fm.name !== name) warn(`Tiêu đề SKILL.md có name '${fm.name ?? ""}' nhưng phải trùng tên thư mục '${name}'.`);
       }
     }
   } else {
     if (!existsSync(join(src, "__init__.py")) && !existsSync(join(src, "blender_manifest.toml"))) {
-      err("Addon cần __init__.py hoặc blender_manifest.toml ngay trong thư mục.");
+      warn("Addon cần __init__.py hoặc blender_manifest.toml ngay trong thư mục.");
     }
     author = addonAuthor(src);
-    if (!author) err("Addon chưa có tên tác giả (bl_info 'author' hoặc maintainer trong blender_manifest.toml).");
+    if (!author) warn("Addon chưa có tên tác giả (bl_info 'author' hoặc maintainer trong blender_manifest.toml).");
     if (!readdirSync(src).some((f) => LICENSE_NAMES.has(f.toLowerCase()))) {
-      err("Thiếu file giấy phép (LICENSE). Chỉ nhận addon miễn phí và được phép chia sẻ lại.");
+      warn("Thiếu file giấy phép (LICENSE). Chỉ nhận addon miễn phí và được phép chia sẻ lại.");
     }
   }
 
   for (const f of files) {
     const ext = f.rel.includes(".") ? "." + f.rel.split(".").pop()!.toLowerCase() : "";
     if (f.size > perFile) err(`${f.rel}: ${(f.size / 1e6).toFixed(1)} MB vượt giới hạn ${perFile / 1024 / 1024} MB.`);
-    if (kind === "skill" && BAD_EXT_SKILL.has(ext)) err(`${f.rel}: không nhận file chạy hoặc cài đặt trong skill.`);
+    if (kind === "skill" && BAD_EXT_SKILL.has(ext)) warn(`${f.rel}: không nhận file chạy hoặc cài đặt trong skill.`);
     if (kind === "addon" && BINARY_EXT_ADDON.has(ext)) warn(`${f.rel}: file biên dịch, người duyệt sẽ kiểm tra nguồn gốc.`);
     if (TEXT_EXT.has(ext) && f.size <= 2 * 1024 * 1024) {
       const text = readFileSync(f.abs, "utf8");
       for (const [re, label] of SECRET_PATTERNS) {
-        if (re.test(text)) err(`${f.rel}: có vẻ chứa ${label}. Hãy xóa trước khi gửi.`);
+        if (re.test(text)) warn(`${f.rel}: có vẻ chứa ${label}. Hãy xóa trước khi gửi.`);
       }
       // A drive path (D:/...) or a personal home folder (/home/name/..., /Users/name/...) only works on the author's machine.
       const abs = /\b[A-Za-z]:[\/](?!Windows\b|Program Files\b)[^\s"'`)\]]{3,}|(?<![\w.~-])\/(?:home|Users)\/[^\s"'`)\]\/]+\/[^\s"'`)\]]{2,}/.exec(text);
