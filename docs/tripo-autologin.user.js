@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.30.1
+// @version      2.30.2
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.30.1';
+  var VER = '2.30.2';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // email các tài khoản BẮT BUỘC đăng nhập bằng Google (không dùng form email/mật khẩu của Tripo). Thêm email vào mảng này nếu có tài khoản kiểu đó
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -713,6 +713,32 @@
     for (var i = 0; i < els.length; i++) if (visible(els[i])) return els[i];
     return null;
   }
+  // Mũi tên + nhãn lớn + vòng nhấp nháy chỉ vào nút cần người dùng tự bấm (pointer-events:none nên không chặn cú bấm). Vị trí tính lại mỗi 0,3 giây (trang cuộn/đổi cỡ).
+  var ptr = { box: null, iv: 0, el: null };
+  function pointAt(el, text) {
+    ptr.el = el;
+    if (ptr.box) return;
+    try {
+      if (!document.getElementById('tt-ptr-css')) { var st = document.createElement('style'); st.id = 'tt-ptr-css'; st.textContent = '@keyframes ttPulse{0%,100%{box-shadow:0 0 0 0 rgba(124,92,255,.9)}50%{box-shadow:0 0 0 14px rgba(124,92,255,0)}}@keyframes ttBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}'; (document.head || document.documentElement).appendChild(st); }
+      var box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
+      var ring = document.createElement('div'); ring.style.cssText = 'position:absolute;border:4px solid #7c5cff;border-radius:999px;animation:ttPulse 1.1s infinite';
+      var lab = document.createElement('div'); lab.style.cssText = 'position:absolute;background:#7c5cff;color:#fff;font:700 16px/1.3 sans-serif;padding:8px 14px;border-radius:10px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.45);animation:ttBob 1s infinite';
+      lab.textContent = '\ud83d\udc47 ' + text + ' \ud83d\udc47';
+      box.appendChild(ring); box.appendChild(lab); (document.body || document.documentElement).appendChild(box);
+      ptr.box = box;
+      var place = function () {
+        if (!ptr.el || !document.contains(ptr.el)) { ring.style.display = lab.style.display = 'none'; return; }
+        var r = ptr.el.getBoundingClientRect(); if (!(r.width > 0)) { ring.style.display = lab.style.display = 'none'; return; }
+        ring.style.display = lab.style.display = '';
+        ring.style.left = (r.left - 4) + 'px'; ring.style.top = (r.top - 4) + 'px'; ring.style.width = r.width + 'px'; ring.style.height = r.height + 'px';
+        var lw = lab.offsetWidth, lx = Math.max(6, Math.min(window.innerWidth - lw - 6, r.left + r.width / 2 - lw / 2)), ly = r.top - lab.offsetHeight - 14;
+        if (ly < 6) ly = r.bottom + 14;
+        lab.style.left = lx + 'px'; lab.style.top = ly + 'px';
+      };
+      place(); ptr.iv = setInterval(place, 300);
+    } catch (e) { /* bỏ qua */ }
+  }
+  function stopPointer() { try { if (ptr.iv) clearInterval(ptr.iv); if (ptr.box && ptr.box.parentNode) ptr.box.parentNode.removeChild(ptr.box); } catch (e) { /* bỏ qua */ } ptr.box = null; ptr.iv = 0; ptr.el = null; }
   function exactUsePassword() {
     var bs = document.querySelectorAll('button.ui-button');
     for (var i = 0; i < bs.length; i++) if (visible(bs[i]) && /^use password$/.test(txt(bs[i]))) return bs[i];
@@ -876,7 +902,7 @@
     }
     return 'doing';
   }
-  function finish(msg, keepMs) { done = true; cred = null; try { GM_deleteValue(KEY); GM_deleteValue(GKEY); sessionStorage.removeItem('tripoG'); } catch (e) { /* bỏ qua */ } tabSave(null); try { sessionStorage.removeItem('tripoLoAt'); sessionStorage.removeItem('tripoAfter'); } catch (e) { /* bỏ qua */ } if (msg) say(keepMs >= 20000 ? msg + ' [Nhật ký: ' + trailText() + ']' : msg, keepMs); return true; }
+  function finish(msg, keepMs) { done = true; cred = null; stopPointer(); try { GM_deleteValue(KEY); GM_deleteValue(GKEY); sessionStorage.removeItem('tripoG'); } catch (e) { /* bỏ qua */ } tabSave(null); try { sessionStorage.removeItem('tripoLoAt'); sessionStorage.removeItem('tripoAfter'); } catch (e) { /* bỏ qua */ } if (msg) say(keepMs >= 20000 ? msg + ' [Nhật ký: ' + trailText() + ']' : msg, keepMs); return true; }
 
   function pressContinue(pw) {   // chỉ nhận nút Continue nằm cùng khối với ô mật khẩu (tổ tiên gần nhất có chứa nút)
     var b = null;
@@ -976,7 +1002,8 @@
         return false;
       }
       liAt = 0;
-      if (!googleButton()) { var gf0 = document.querySelector('iframe[src*="accounts.google.com/gsi/button"]'); try { if (gf0) gf0.style.outline = '3px solid #7c5cff'; } catch (e) { /* bỏ qua */ } say('Bạn bấm tay vào nút "Sign in with Google" (đang viền tím). Script sẽ tự điền email, mật khẩu ở cửa sổ Google.'); return false; }   // Chrome: nút nằm trong khung của Google, không có lớp phủ để script bấm hộ
+      if (googleButton() && Date.now() - gClicked > 4000) pointAt(googleButton(), 'Chưa thấy cửa sổ Google? BẤM VÀO ĐÂY');   // Firefox chặn cửa sổ tự mở: nhờ người dùng bấm tay
+      if (!googleButton()) { var gf0 = document.querySelector('iframe[src*="accounts.google.com/gsi/button"]'); try { if (gf0) gf0.style.outline = '3px solid #7c5cff'; } catch (e) { /* bỏ qua */ } pointAt(gf0 || ptr.el, 'BẤM VÀO ĐÂY để đăng nhập Google'); say('Bạn bấm tay vào nút "Sign in with Google" (đang có mũi tên chỉ). Script sẽ tự điền email, mật khẩu ở cửa sổ Google.'); return false; }   // Chrome: nút nằm trong khung của Google, không có lớp phủ để script bấm hộ
       say('đang chờ cửa sổ đăng nhập Google… Nếu Firefox báo chặn cửa sổ bật lên: bấm "Tùy chỉnh" → "Cho phép cửa sổ bật lên cho studio.tripo3d.ai" (làm 1 lần), rồi bấm nút Google viền tím.');
       return false;
     }
@@ -1004,7 +1031,8 @@
         try { GM_setValue(GKEY, JSON.stringify({ e: cred.e, p: cred.p, t: gClicked })); sessionStorage.setItem('tripoG', JSON.stringify({ e: acctEmail, t: gClicked })); } catch (e) { /* bỏ qua */ }
         try { gf.style.outline = '3px solid #7c5cff'; } catch (e) { /* bỏ qua */ }
         trailPush('nút Google trong khung: chờ người dùng bấm');
-        say('Bạn bấm tay vào nút "Sign in with Google" (đang viền tím). Script sẽ tự điền email, mật khẩu ở cửa sổ Google.');
+        pointAt(gf, 'BẤM VÀO ĐÂY để đăng nhập Google');
+        say('Bạn bấm tay vào nút "Sign in with Google" (đang có mũi tên chỉ). Script sẽ tự điền email, mật khẩu ở cửa sổ Google.');
         return false;
       }
       var gb = googleButton();
