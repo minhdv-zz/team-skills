@@ -218,6 +218,7 @@
     <div id="tpMain" style="display:none">
       <div class="hero" id="tpHero">
         <div class="hero-top">
+          <div id="tpUpdBox" style="display:flex;flex-direction:column;gap:4px;align-items:flex-start"><a class="btn pri" id="tpUpd" href="https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js" target="_blank" rel="noopener noreferrer">&#8635; Cập nhật script</a><span class="fine" id="tpUpdVer" style="margin:0"></span></div>
           <div class="hero-cta" id="tpHeroCta">
             <button class="pri big" id="tpClaim">&#9889; Lấy tài khoản</button>
             <div class="fine" style="margin:6px 0 0;text-align:center">Bấm đây trước</div>
@@ -827,6 +828,22 @@ function tpAutoOn(){
   for(var i = 0; i < 3; i++){ var x = a[i] || 0; if(x !== TP_MIN_VER[i]) return x > TP_MIN_VER[i]; }
   return true;
 }
+// Nút "Cập nhật script": mở link cài của nhánh main kèm tham số ?v=<giờ> để vượt cache ~5 phút của raw.githubusercontent (Violentmonkey nhận link .user.js có tham số). Không dùng API GitHub vì giới hạn 60 lượt/giờ/IP mà cả nhóm chung IP.
+(function(){
+  var BASE = 'https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js';
+  function cur(){ var v = document.documentElement.getAttribute('data-tripo-autologin'); return v === '1' ? 'cũ' : (v || ''); }
+  function show(latest){
+    var c = cur(), el = $('tpUpdVer'); if(!el) return;
+    el.textContent = (c ? 'Đang cài: v' + c : 'Chưa thấy script') + (latest ? ' · mới nhất: v' + latest : '');
+    el.style.color = c && latest && c !== latest ? '#e3b341' : '';
+  }
+  $('tpUpd').addEventListener('click', function(){ this.href = BASE + '?v=' + Date.now(); });   // đổi link ngay lúc bấm (đồng bộ, không bị chặn cửa sổ)
+  show('');
+  setTimeout(function(){ show(''); }, 1500);   // script gắn dấu hiệu sau khi trang tải
+  fetch(BASE + '?v=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); }).then(function(t){
+    var m = /@version\s+([0-9.]+)/.exec(t); show(m ? m[1] : '');
+  }).catch(function(){ /* không tra được: chỉ không hiện số bản mới nhất */ });
+})();
 function tpDiag(){   // báo thẳng trang có thấy script không, để người dùng biết vì sao bấm Đăng nhập chưa mở Tripo
   var v = document.documentElement.getAttribute('data-tripo-autologin'), d = $('tpmDiag'); if(!d) return;
   d.textContent = v === null ? 'Chưa thấy script tự đăng nhập trên trang này (tiện ích chưa cài, đang tắt, hoặc chưa chạy trên trang này).'
