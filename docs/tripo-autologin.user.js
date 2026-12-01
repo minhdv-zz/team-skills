@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.30.0
+// @version      2.30.1
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,9 +24,9 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.30.0';
+  var VER = '2.30.1';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
-  var GOOGLE_ACCTS = [];   // email các tài khoản CHỈ đăng nhập được bằng Google (không có mật khẩu Tripo). Đang để trống: tripo@horusvn.com đã thử đăng nhập bằng mật khẩu Tripo như tài khoản thường. Muốn bật lại luồng Google thì thêm email vào mảng này
+  var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // email các tài khoản BẮT BUỘC đăng nhập bằng Google (không dùng form email/mật khẩu của Tripo). Thêm email vào mảng này nếu có tài khoản kiểu đó
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
   var STUDIO = 'https://studio.tripo3d.ai/', TTL = 5 * 60 * 1000, FILL_WAIT = 8000, TOTAL = 120000, SETTLE_MS = 120, MAX_CLICKS = 3, RETRY_MS = 700, POLL_MS = 100;
 
