@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.30.3
+// @version      2.30.4
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.30.3';
+  var VER = '2.30.4';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // email các tài khoản BẮT BUỘC đăng nhập bằng Google (không dùng form email/mật khẩu của Tripo). Thêm email vào mảng này nếu có tài khoản kiểu đó
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -165,7 +165,7 @@
   // đọc được chữ, nguồn đã nhớ làm dự phòng, chỉ cho lần đọc đầu, chỉ khi câu trả lời đến SAU lần đăng nhập/đăng xuất gần nhất và còn mới (30 giây),
   // để không bao giờ gán credit của tài khoản trước cho tài khoản sau. Số trên giao diện vẫn là nguồn chính.
   var SKEY = 'tripoSrc', ANY_KEY = 'credit|balance|remain|avail|left|quota|coin|point|token|amount|wallet|total|num|count', STRONG_KEY = /credit|balance/i, STATIC_KEY = /cost|used|consum|limit|total|max|price|need|requir|spent|quota|plan|bonus|free|month/i;   // tên giống credit nhưng là số tĩnh (hạn mức, tổng gói...): không học
-  var API_FRESH = 30000, apiSeen = {}, srcCache, apiEpoch = Date.now(), apiVotes = {}, apiMiss = 0, NONCE = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  var API_FRESH = 30000, apiSeen = {}, apiExp = {}, srcCache, apiEpoch = Date.now(), apiVotes = {}, apiMiss = 0, NONCE = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   (function injectSniffer() {
     function hook(KRE, NONCE) {
       if (window.__ttSniff) return; window.__ttSniff = 1;
@@ -178,12 +178,22 @@
           else flat(v, q, out, d + 1);
         }
       }
+      var xre = /expir|end_?(at|time|date)|period_?end|valid_?(until|to|time)|renew/i;
+      function flatX(o, p, out, d) {   // trường có vẻ là ngày hết hạn (chuỗi hoặc số), kể cả trong mảng (3 phần tử đầu)
+        if (o === null || typeof o !== 'object' || out.length > 12 || d > 5) return;
+        for (var k in o) {
+          var v = o[k], q = p ? p + '.' + k : k;
+          if (typeof v === 'string' || typeof v === 'number') { if (xre.test(k) && String(v).length <= 40) out.push([q, v]); }
+          else if (Array.isArray(v)) { for (var i = 0; i < v.length && i < 3; i++) flatX(v[i], q + '.' + i, out, d + 1); }
+          else flatX(v, q, out, d + 1);
+        }
+      }
       function report(u, t, ts) {
         try {
           u = u ? String(u) : '';
           if (!t || t.length > 200000 || t.charAt(0) !== '{') return;
-          var out = []; flat(JSON.parse(t), '', out, 0);
-          if (out.length && u) window.postMessage({ tt: 'tt-sniff', n: NONCE, u: u, s: ts, f: out }, location.origin);
+          var j = JSON.parse(t), out = [], xs = []; flat(j, '', out, 0); flatX(j, '', xs, 0);
+          if ((out.length || xs.length) && u) window.postMessage({ tt: 'tt-sniff', n: NONCE, u: u, s: ts, f: out, x: xs }, location.origin);
         } catch (e) { /* bỏ qua */ }
       }
       var of = window.fetch;
@@ -223,8 +233,10 @@
     try { var x = new URL(u, location.href); return x.pathname.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|\d+/gi, '*'); } catch (e) { return ''; }
   }
   window.addEventListener('message', function (ev) {
-    var d = ev.data; if (!d || d.tt !== 'tt-sniff' || d.n !== NONCE || !Array.isArray(d.f)) return;   // nonce: chỉ chống tin nhắn ngẫu nhiên khác, không chống mã độc của chính trang
+    var d = ev.data; if (!d || d.tt !== 'tt-sniff' || d.n !== NONCE) return;   // nonce: chỉ chống tin nhắn ngẫu nhiên khác, không chống mã độc của chính trang
     var p = normPath(d.u); if (!p) return;
+    if (Array.isArray(d.x)) for (var xi = 0; xi < d.x.length; xi++) { var xf = d.x[xi]; if (xf && typeof xf[0] === 'string' && (typeof xf[1] === 'string' || typeof xf[1] === 'number')) { apiExp[p + ' ' + xf[0]] = { v: xf[1], ts: (typeof d.s === 'number' && d.s > 0 && d.s <= Date.now()) ? d.s : Date.now() }; } }
+    if (!Array.isArray(d.f) || !d.f.length) return;
     var keep = []; for (var i = 0; i < d.f.length; i++) { var f = d.f[i]; if (f && typeof f[0] === 'string' && typeof f[1] === 'number') keep.push([f[0], f[1]]); }
     var rts = (typeof d.s === 'number' && d.s > 0 && d.s <= Date.now()) ? d.s : Date.now();
     if (apiSeen[p] && apiSeen[p].ts > rts) return;   // request gửi TRƯỚC nhưng đến sau câu mới hơn: bỏ, không để số cũ đè số mới
@@ -577,6 +589,29 @@
     }
     return first;
   }
+  function expFromValue(v) {   // chuỗi ngày / giây / mili giây -> 'YYYY-MM-DD' (chỉ nhận năm 2024-2040)
+    var dt = null;
+    if (typeof v === 'number') { var ms = v > 1e12 ? v : v > 1e9 ? v * 1000 : 0; if (ms) dt = new Date(ms); }
+    else if (/^20\d\d-\d\d-\d\d/.test(v)) { dt = new Date(v.length === 10 ? v + 'T00:00:00' : v); if (/^20\d\d-\d\d-\d\d$/.test(v)) return v; }
+    else if (/^\d{9,13}$/.test(v)) return expFromValue(+v);
+    if (!dt || isNaN(dt.getTime()) || dt.getUTCFullYear() < 2024 || dt.getUTCFullYear() > 2040) return '';
+    var utcMid = dt.getUTCHours() === 0 && dt.getUTCMinutes() === 0, y = utcMid ? dt.getUTCFullYear() : dt.getFullYear(), m = (utcMid ? dt.getUTCMonth() : dt.getMonth()) + 1, dd = utcMid ? dt.getUTCDate() : dt.getDate();
+    return y + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd;
+  }
+  function apiExpire() {   // ngày hết hạn trong câu trả lời API của Tripo (sau lần đăng nhập gần nhất), khóa "expire..." ưu tiên, chọn ngày ở tương lai gần nhất
+    var best = '', bestScore = -1;
+    for (var k in apiExp) {
+      var e = apiExp[k]; if (e.ts < apiEpoch) continue;
+      var key = k.split(' ').pop(), d = expFromValue(e.v); if (!d) continue;
+      var sc = (/expir/i.test(key) ? 2 : 0) + (/payment|subscri|plan|vip|member|profile/i.test(k) ? 1 : 0);
+      if (sc > bestScore || (sc === bestScore && d > best)) { best = d; bestScore = sc; }
+    }
+    return bestScore >= 2 ? best : '';   // chỉ tin khóa có chữ expire (end_time... chỉ ghi vào chẩn đoán, tránh nhầm ngày của thứ khác)
+  }
+  function expSummary() {
+    var out = []; for (var k in apiExp) { if (out.length >= 8) break; out.push(k.replace(/^\/v\*\/studio\//, '/') + '=' + String(apiExp[k].v).slice(0, 24)); }
+    return out.join(' | ') || '(không có)';
+  }
   var expTry = { at: 0, n: 0, popped: false, fresh: false };
   function expInterval() { return expDate ? 60000 : expTry.popped ? 30000 : 2500; }   // chưa có ngày: 2,5 giây/lần; đã thử cả menu mà vẫn không thấy: 30 giây/lần cho nhẹ trang
   function expDue() { return Date.now() - expTry.at >= expInterval(); }
@@ -585,7 +620,7 @@
     if (now - expTry.at < expInterval()) return false;   // có ngày rồi thì cứ 1 phút đọc lại (gia hạn thì đổi)
     expTry.at = now;
     if (expTry.fresh) { expTry.fresh = false; return true; }   // ngày vừa đọc được từ menu ảnh đại diện: báo gửi đi
-    var d = readExpire();
+    var d = readExpire() || apiExpire();
     if (d) { if (d !== expDate) { expDate = d; try { say('hết hạn gói: ' + d + ', đã gửi cho Team Tools.', 4000); } catch (e) { /* bỏ qua */ } return true; } return false; }
     // Không thấy trên trang: thử mở menu ảnh đại diện một lần (thẻ My Plan có thể nằm trong đó), đọc rồi đóng lại. Chỉ khi chính script vừa đăng nhập.
     if (!expDate && !expTry.popped && !passive && sentSoFar && ++expTry.n >= 3) {
@@ -593,12 +628,12 @@
       if (av && av.getAttribute('aria-expanded') !== 'true') {
         expTry.popped = true; try { click(av); } catch (e) { /* bỏ qua */ }
         setTimeout(function () {
-          var d2 = readExpire(); if (d2 && d2 !== expDate) { expDate = d2; expTry.fresh = true; expTry.at = 0; }
+          var d2 = readExpire() || apiExpire(); if (d2 && d2 !== expDate) { expDate = d2; expTry.fresh = true; expTry.at = 0; }
           try { var av2 = exactAvatar(); if (av2 && av2.getAttribute('aria-expanded') === 'true') click(av2); } catch (e) { /* bỏ qua */ }
           var av3 = null; try { av3 = exactAvatar(); } catch (e) { /* bỏ qua */ }
           if (av3 && av3.getAttribute('aria-expanded') === 'true')   // lần bấm lại chưa đóng được thì mới gửi Esc
           try { ['keydown', 'keyup'].forEach(function (nm) { document.dispatchEvent(new KeyboardEvent(nm, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true })); }); } catch (e) { /* bỏ qua */ }
-          if (!d2) trailPush('khong thay dong Expire (da thu menu avatar)');
+          if (!d2) { var pc = ''; try { var avx = exactAvatar(), bx = avx && document.getElementById(avx.getAttribute('aria-controls') || ''); pc = bx ? (bx.textContent || '').replace(/\s+/g, ' ').slice(0, 160) : ''; } catch (e) { /* bỏ qua */ } say('chưa đọc được hạn gói. Menu avatar: ' + (pc || '(không mở được)') + ' || API: ' + expSummary(), 60000); }
         }, 900);
       }
     }
