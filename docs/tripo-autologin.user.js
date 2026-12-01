@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.30.2
+// @version      2.30.3
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.30.2';
+  var VER = '2.30.3';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = ['tripo@horusvn.com'];   // email các tài khoản BẮT BUỘC đăng nhập bằng Google (không dùng form email/mật khẩu của Tripo). Thêm email vào mảng này nếu có tài khoản kiểu đó
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -83,7 +83,12 @@
     var gok = false; try { gok = sessionStorage.getItem('tripoGok') === '1'; } catch (e) { gok = false; }
     if (!gok) {
       var gu = location.pathname + ' ' + location.search + ' ' + location.hash; try { gu = decodeURIComponent(gu); } catch (e) { /* giữ nguyên */ }
-      if (gu.indexOf('tripo3d.ai') < 0 && location.pathname.indexOf('/gsi/') !== 0) return;
+      // Chrome (FedCM, "Use a different account"): địa chỉ là /v3/signin/identifier?continue=https://accounts.google.com/gsi/... (không có tripo3d.ai) và cửa sổ có opener
+      var gopen = false; try { gopen = !!window.opener; } catch (e) { gopen = false; }
+      if (gu.indexOf('tripo3d.ai') < 0 && gu.indexOf('/gsi/') < 0 && !gopen) {
+        try { var gd = document.createElement('div'); gd.style.cssText = 'position:fixed;left:8px;top:8px;z-index:2147483647;background:#7f1d1d;color:#fff;font:12px/1.4 sans-serif;padding:6px 10px;border-radius:6px;max-width:420px;opacity:.92;pointer-events:none'; gd.textContent = 'Team Tools v' + VER + ' (Google): bỏ qua cửa sổ này vì địa chỉ không giống cửa sổ do Tripo mở: ' + gu.slice(0, 160); document.documentElement.appendChild(gd); } catch (e) { /* bỏ qua */ }
+        return;
+      }
       try { sessionStorage.setItem('tripoGok', '1'); } catch (e) { /* bỏ qua */ }
     }
     var gbox = null, gDone = {}, gt0 = Date.now(), gLast = '';
