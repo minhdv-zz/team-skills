@@ -676,12 +676,12 @@ function tpLockDo(op){
 $('tpLockView').addEventListener('click', function(){ tpLockDo('status'); });
 $('tpLockOpen').addEventListener('click', function(){ tpLockDo('unlock'); });
 $('tpLockKey').addEventListener('keydown', function(e){ if(e.key === 'Enter') tpLockDo('status'); });
-// Ngày hết hạn gói Tripo ('YYYY-MM-DD', userscript đọc từ trang Tripo): chip "HSD dd/mm/yyyy · còn N ngày"; còn <= 14 ngày thì vàng, đã quá hạn thì đỏ.
+// Ngày hết hạn gói Tripo ('YYYY-MM-DD', userscript đọc từ trang Tripo): chip "HSD - N ngày"; còn <= 14 ngày thì vàng, đã quá hạn thì đỏ.
 function tpExpire(d){
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); if(!m) return null;
   var end = new Date(+m[1], +m[2] - 1, +m[3]), now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   var n = Math.round((end - t0) / 86400000), full = m[3] + '/' + m[2] + '/' + m[1];
-  return n < 0 ? { cls: 'bad', txt: 'Quá hạn ' + full, full: full } : { cls: n <= 14 ? 'wait' : '', txt: 'HSD ' + full + ' \u00b7 ' + (n === 0 ? 'hôm nay' : n + ' ngày'), full: full };
+  return n < 0 ? { cls: 'bad', txt: 'HSD - quá hạn', full: full } : { cls: n <= 14 ? 'wait' : '', txt: 'HSD - ' + (n === 0 ? 'hôm nay' : n + ' ngày'), full: full };   // chip ngắn; ngày đầy đủ nằm trong title khi rê chuột
 }
 function tpAgo(t){
   if(!t) return '';
