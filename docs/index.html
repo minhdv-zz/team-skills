@@ -676,6 +676,13 @@ function tpLockDo(op){
 $('tpLockView').addEventListener('click', function(){ tpLockDo('status'); });
 $('tpLockOpen').addEventListener('click', function(){ tpLockDo('unlock'); });
 $('tpLockKey').addEventListener('keydown', function(e){ if(e.key === 'Enter') tpLockDo('status'); });
+// Ngày hết hạn gói Tripo ('YYYY-MM-DD', userscript đọc từ trang Tripo): chip "HSD dd/mm/yyyy · còn N ngày"; còn <= 14 ngày thì vàng, đã quá hạn thì đỏ.
+function tpExpire(d){
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); if(!m) return null;
+  var end = new Date(+m[1], +m[2] - 1, +m[3]), now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var n = Math.round((end - t0) / 86400000), full = m[3] + '/' + m[2] + '/' + m[1];
+  return n < 0 ? { cls: 'bad', txt: 'Quá hạn ' + full, full: full } : { cls: n <= 14 ? 'wait' : '', txt: 'HSD ' + full + ' \u00b7 ' + (n === 0 ? 'hôm nay' : n + ' ngày'), full: full };
+}
 function tpAgo(t){
   if(!t) return '';
   var m = Math.max(0, Math.round((Date.now() - t) / 60000));
@@ -726,8 +733,8 @@ function tpCreditSync(){
   if(!c || typeof c !== 'object' || Date.now() - c.t > 50 * 60 * 1000) return;   // quá 50 phút thì bỏ, số có thể đã cũ
   var acc = TP.accs.filter(function(x){ return x.email.toLowerCase() === String(c.e).toLowerCase(); })[0];
   if(!acc || !Number.isInteger(c.c) || c.c < 0) return;
-  tpCall('credit', { id: acc.id, credit: c.c, at: c.t }).then(function(j){
-    if(j && Number.isInteger(j.credit)){ acc.credit = j.credit; acc.creditAt = j.creditAt; tpRender(); if($('tpm').classList.contains('on') && $('tpmAll').style.display !== 'none'){ var sb = $('tpmAll').children[1], st = sb ? sb.scrollTop : 0; tpRenderAll($('tpmEmail').textContent); if($('tpmAll').children[1]) $('tpmAll').children[1].scrollTop = st; } }
+  tpCall('credit', { id: acc.id, credit: c.c, at: c.t, expire: c.x || undefined }).then(function(j){
+    if(j && Number.isInteger(j.credit)){ acc.credit = j.credit; acc.creditAt = j.creditAt; if(j.expire !== undefined) acc.expire = j.expire; tpRender(); if($('tpm').classList.contains('on') && $('tpmAll').style.display !== 'none'){ var sb = $('tpmAll').children[1], st = sb ? sb.scrollTop : 0; tpRenderAll($('tpmEmail').textContent); if($('tpmAll').children[1]) $('tpmAll').children[1].scrollTop = st; } }
   }).catch(function(){ if(!c.r && !root.hasAttribute('data-tripo-credit')){ c.r = 1; root.setAttribute('data-tripo-credit', JSON.stringify(c)); } });   // lỗi thì giữ lại để gửi lại đúng một lần (lần tải danh sách kế tiếp)
 }
 document.addEventListener('team-tripo-credit', function(){ if($('tpMain').style.display !== 'none') tpCreditSync(); });
@@ -800,10 +807,12 @@ function tpRenderList(){
   var order = { using: 0, ok: 1, empty: 2 };
   var rows = a.slice().sort(function(x, y){ return (order[x.status] - order[y.status]) || x.email.localeCompare(y.email); }).map(function(x){
     var who = TP.stats && TP.stats.claimers ? (TP.stats.claimers[x.email] || []) : null;   // danh sách tên đã gộp theo người   // máy chủ cũ chưa báo thì giữ chip trạng thái như trước
-    var stTxt = x.status === 'ok' ? 'Còn dùng được' : x.status === 'using' ? 'Đang dùng' + (x.usedBy ? ': ' + x.usedBy : '') + ' \u00b7 ' + tpAgo(x.usedAt) : 'Đã hết credit' + (x.emptyAt ? ' \u00b7 ' + tpAgo(x.emptyAt) : '');
     var cls2 = x.status === 'ok' ? 'ok' : x.status === 'using' ? 'wait' : 'bad';
-    var hidChip = adm && x.hidden ? '<span class="chip wait" title="Thành viên không thấy tài khoản này">Đã ẩn với thành viên</span> ' : '';   // chỉ admin thấy tài khoản ẩn nên chip này chỉ hiện với admin
-    var chipHtml = hidChip + (x.status === 'empty' ? '<span class="chip bad">' + esc(stTxt) + '</span>' : (adm && who && who.length ? '<span class="chip ' + cls2 + '" title="' + esc('Đã lấy: ' + who.join(', ')) + '">' + who.length + ' người đã lấy</span>' : ''));   // ai cũng bấm được mọi tài khoản nên bỏ chip Đang dùng / Còn dùng được; chỉ giữ chip Đã hết credit và (admin) số người đã lấy
+    var hidChip = adm && x.hidden ? '<span class="chip wait" title="Thành viên không thấy tài khoản này">Đã ẩn</span> ' : '';   // chỉ admin thấy tài khoản ẩn nên chip này chỉ hiện với admin
+    var emptyChip = x.status === 'empty' ? '<span class="chip bad"' + (x.emptyAt ? ' title="' + esc('Hết ' + tpAgo(x.emptyAt)) + '"' : '') + '>Đã hết</span> ' : '';
+    var whoChip = x.status !== 'empty' && adm && who && who.length ? '<span class="chip ' + cls2 + '" title="' + esc('Đã lấy: ' + who.join(', ')) + '">' + who.length + ' người</span> ' : '';   // chip xanh: chỉ số người (admin thấy)
+    var ex = tpExpire(x.expire), exChip = ex ? '<span class="chip ' + ex.cls + '" title="' + esc('Gói Tripo hết hạn ' + ex.full) + '">' + ex.txt + '</span>' : '';
+    var chipHtml = hidChip + emptyChip + whoChip + exChip;
     var btn = function(act, label, cls){ return '<button' + (cls ? ' class="' + cls + '"' : '') + ' data-act="' + act + '" data-id="' + esc(x.id) + '">' + label + '</button>'; };
     return '<div class="card" style="margin-bottom:8px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px">'
       + '<div style="flex:1;min-width:220px"><b style="word-break:break-all">' + (x.email ? esc(x.email) : '<span class="fine" style="margin:0;font-weight:400">(tài khoản đã hết credit)</span>') + '</b>' + (x.note ? '<div class="fine" style="margin:0">' + esc(x.note) + '</div>' : '') + (chipHtml ? '<div style="margin-top:4px">' + chipHtml + '</div>' : '') + '</div>'

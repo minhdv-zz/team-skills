@@ -111,7 +111,7 @@ async function logEvs(env, items, who) {
 const getCredits = async (env) => (await env.STARS.get("tripo:credits", "json")) || {};
 const pub = (a, cm) => ({ id: a.id, email: a.email, note: a.note || "", status: a.status, usedBy: a.usedBy || "", usedAt: a.usedAt || 0,
   addedBy: a.addedBy || "", addedAt: a.addedAt || 0, emptyAt: a.emptyAt || 0, hidden: !!a.hidden,
-  credit: cm && cm[a.id] ? cm[a.id].c : null, creditAt: cm && cm[a.id] ? cm[a.id].t : 0 });
+  credit: cm && cm[a.id] ? cm[a.id].c : null, creditAt: cm && cm[a.id] ? cm[a.id].t : 0, expire: cm && cm[a.id] && cm[a.id].x || "" });
 const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 const validId = (v) => typeof v === "string" && /^[a-f0-9]{10}$/.test(v);
 const newId = () => [...crypto.getRandomValues(new Uint8Array(5))].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -299,7 +299,7 @@ async function tripo(req, env, url) {
   const cm = isAdmin || op === "credit" || op === "list" ? await getCredits(env) : {};   // chỉ đọc khi cần (thành viên thường không dùng số credit)
   // Người không phải chủ chỉ thấy id + trạng thái: không có email, ghi chú, người dùng, credit của tài khoản.
   // Thành viên thấy email + số credit của các tài khoản CÒN credit (theo yêu cầu chủ), không thấy ghi chú/người dùng/mật khẩu; tài khoản đã hết credit vẫn hiện email (để biết tài khoản nào mà mở xem lại model cũ), chỉ ẩn số credit.
-  const P = isAdmin ? (a) => pub(a, cm) : (a) => { const live = a.status !== "empty"; return ({ id: a.id, email: a.email, note: "", status: a.status, usedBy: "", usedAt: a.usedAt || 0, addedBy: "", addedAt: a.addedAt || 0, emptyAt: a.emptyAt || 0, credit: live && cm[a.id] ? cm[a.id].c : null, creditAt: live && cm[a.id] ? cm[a.id].t : 0 }); };
+  const P = isAdmin ? (a) => pub(a, cm) : (a) => { const live = a.status !== "empty"; return ({ id: a.id, email: a.email, note: "", status: a.status, usedBy: "", usedAt: a.usedAt || 0, addedBy: "", addedAt: a.addedAt || 0, emptyAt: a.emptyAt || 0, credit: live && cm[a.id] ? cm[a.id].c : null, creditAt: live && cm[a.id] ? cm[a.id].t : 0, expire: cm[a.id] && cm[a.id].x || "" }); };
   const adminOnly = ["add", "delete", "members", "members_set", "locks", "unlock"];
   if (adminOnly.includes(op) && !isAdmin) return json({ error: "Chỉ admin làm được việc này" }, 403);
   if (op === "locks" || op === "unlock") { const g = env.GUARD.get(env.GUARD.idFromName("tripo")); if (op === "unlock" && typeof b.scope === "string" && /^(g|ip:[0-9a-fA-F:.]{1,45}|em:[^\s]{3,120})$/.test(b.scope)) return json(await g.unlockOne(b.scope)); return json(op === "unlock" ? await g.unlock() : await g.status()); }   // admin đã đăng nhập (qua đủ Gmail + mật khẩu admin, vẫn bị đếm lần sai) xem / gỡ khóa thẳng trong trang, không cần mã TRIPO_ADMIN
@@ -388,10 +388,12 @@ async function tripo(req, env, url) {
     // thời điểm đọc do script gửi lên (để "x phút trước" đúng thật); không hợp lý thì dùng giờ hiện tại
     const at = Number.isInteger(b.at) && b.at <= now + 60e3 && b.at >= now - 3600e3 ? Math.min(b.at, now) : now;
     const old = cm[a.id];
-    if (old && at < old.t) return json({ credit: old.c, creditAt: old.t });   // lần đọc cũ đến muộn: bỏ, không ghi đè số mới hơn
-    if (!old || old.c !== c || at - old.t > 60e3) {   // cùng số và còn mới (dưới 60 giây) thì khỏi ghi lại
+    if (old && at < old.t) return json({ credit: old.c, creditAt: old.t, expire: old.x || "" });   // lần đọc cũ đến muộn: bỏ, không ghi đè số mới hơn
+    // Ngày hết hạn gói (userscript đọc dòng "Expire YYYY-MM-DD" trên Tripo); không gửi hoặc sai dạng thì giữ ngày cũ.
+    const x = typeof b.expire === "string" && /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(b.expire) ? b.expire : (old && old.x) || "";
+    if (!old || old.c !== c || at - old.t > 60e3 || (old.x || "") !== x) {   // cùng số, cùng ngày hạn và còn mới (dưới 60 giây) thì khỏi ghi lại
       const changed = !old || old.c !== c;
-      cm[a.id] = { c, t: at };
+      cm[a.id] = x ? { c, t: at, x } : { c, t: at };
       await env.STARS.put("tripo:credits", JSON.stringify(cm));
       if (changed) await logCredit(env, a.id, c, old ? old.c : null, at);   // ghi lịch sử để tính "đã dùng / còn lại" theo tháng
     }
@@ -406,7 +408,7 @@ async function tripo(req, env, url) {
       await putAccounts(env, accs);
       await logEvs(env, [["ok", a]], "tự động (credit " + c + ")");
     }
-    return json({ credit: cm[a.id].c, creditAt: cm[a.id].t, status: a.status });
+    return json({ credit: cm[a.id].c, creditAt: cm[a.id].t, expire: cm[a.id].x || "", status: a.status });
   }
 
   // Chọn tài khoản cả nhóm sẽ dùng (tích trong hộp Lấy tài khoản): tài khoản này thành "đang dùng", cái đang dùng trước đó về "còn dùng được".

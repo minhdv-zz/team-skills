@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Team Tools: tự đăng nhập Tripo
 // @namespace    https://minhdv-zz.github.io/team-skills/
-// @version      2.29.5
+// @version      2.30.0
 // @updateURL    https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @downloadURL  https://raw.githubusercontent.com/minhdv-zz/team-skills/main/docs/tripo-autologin.user.js
 // @description  Bấm "Mở Tripo Studio" trong tab Tài khoản Tripo của Team Tools thì mở Tripo và tự điền email, mật khẩu, bấm Continue.
@@ -24,7 +24,7 @@
 // lịch sử trình duyệt hay máy chủ. Có @updateURL: tiện ích tự kiểm tra bản mới trên GitHub của nhóm (bản cài từ 2.9.3 trở đi sẽ tự cập nhật).
 (function () {
   'use strict';
-  var VER = '2.29.5';
+  var VER = '2.30.0';
   var host = location.hostname, KEY = 'tripoCred', EV = 'team-tripo-login', CKEY = 'tripoCredit', NKEY = 'tripoNames', LKEY = 'tripoLogoutAt', CEV = 'team-tripo-credit', GKEY = 'tripoGoogle', GTTL = 2 * 60 * 1000;
   var GOOGLE_ACCTS = [];   // email các tài khoản CHỈ đăng nhập được bằng Google (không có mật khẩu Tripo). Đang để trống: tripo@horusvn.com đã thử đăng nhập bằng mật khẩu Tripo như tài khoản thường. Muốn bật lại luồng Google thì thêm email vào mảng này
   function isGoogleAcct(e) { return GOOGLE_ACCTS.indexOf(String(e || '').toLowerCase()) >= 0; }
@@ -50,7 +50,7 @@
       if (!v || typeof v.e !== 'string' || !Number.isInteger(v.c) || !(Date.now() - v.t < 50 * 60 * 1000)) return;
       var put = function () {
         var r = document.documentElement; if (!r) return false;
-        r.setAttribute('data-tripo-credit', JSON.stringify({ e: v.e, c: v.c, t: v.t }));
+        r.setAttribute('data-tripo-credit', JSON.stringify({ e: v.e, c: v.c, t: v.t, x: /^20\d\d-\d\d-\d\d$/.test(v.x || '') ? v.x : '' }));
         document.dispatchEvent(new CustomEvent(CEV));
         return true;
       };
@@ -547,7 +547,60 @@
     }
     return 'KHÔNG đọc được credit. Cửa sổ rộng ' + window.innerWidth + 'px. Chữ thấy ở thanh trên (x:chữ): ' + (out.join(' | ') || '(không có)') + '. Trường giống credit trong API: ' + apiSummary();
   }
+  // ---- Ngày hết hạn gói ("Expire 2027-01-01" trong thẻ My Plan) ----
+  var expDate = '';   // ngày hết hạn đã đọc được của tài khoản đang theo dõi
+  function credJson(email, c, t) { return JSON.stringify(expDate ? { e: email, c: c, t: t, x: expDate } : { e: email, c: c, t: t }); }
+  var EXP_RE = /expire[sd]?(?:\s+on)?\s*[:：]?\s*(20\d\d)[-\/.](\d{1,2})[-\/.](\d{1,2})/i;
+  function readExpire() {   // quét chữ trên trang tìm "Expire YYYY-MM-DD"; chữ có thể nằm trong một hoặc hai phần tử liền nhau
+    if (!document.body) return '';
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), n, k = 0, first = '';
+    while ((n = w.nextNode()) && k < 20000) {
+      k++;
+      var tx = n.nodeValue; if (!tx || tx.length > 60 || !/expire/i.test(tx)) continue;
+      var p = n.parentElement; if (!p) continue;
+      for (var i = 0; i < 3 && p; i++, p = p.parentElement) {
+        var full = (p.textContent || '').replace(/\s+/g, ' ').slice(0, 160), m = EXP_RE.exec(full);
+        if (m) {
+          var mo = +m[2], d = +m[3]; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) continue;
+          var out = m[1] + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+          var up = p; for (var j = 0; j < 4 && up.parentElement && (up.parentElement.textContent.match(/expire/gi) || []).length <= 1; j++) up = up.parentElement;   // đi lên tới khối lớn nhất mà vẫn chỉ chứa đúng dòng Expire này
+          if (/my plan|\bplan\b|\bpro\b/i.test((up.textContent || '').slice(0, 300))) return out;   // dòng nằm trong thẻ gói (My Plan / Pro) được ưu tiên, dòng khác (credit thưởng...) chỉ dùng khi không có
+          if (!first) first = out;
+          break;
+        }
+      }
+    }
+    return first;
+  }
+  var expTry = { at: 0, n: 0, popped: false, fresh: false };
+  function expInterval() { return expDate ? 60000 : expTry.popped ? 30000 : 2500; }   // chưa có ngày: 2,5 giây/lần; đã thử cả menu mà vẫn không thấy: 30 giây/lần cho nhẹ trang
+  function expDue() { return Date.now() - expTry.at >= expInterval(); }
+  function checkExpire(email, sentSoFar) {   // gọi định kỳ từ watchCredit sau khi đã gửi credit; trả true nếu vừa đọc được ngày mới
+    var now = Date.now();
+    if (now - expTry.at < expInterval()) return false;   // có ngày rồi thì cứ 1 phút đọc lại (gia hạn thì đổi)
+    expTry.at = now;
+    if (expTry.fresh) { expTry.fresh = false; return true; }   // ngày vừa đọc được từ menu ảnh đại diện: báo gửi đi
+    var d = readExpire();
+    if (d) { if (d !== expDate) { expDate = d; try { say('hết hạn gói: ' + d + ', đã gửi cho Team Tools.', 4000); } catch (e) { /* bỏ qua */ } return true; } return false; }
+    // Không thấy trên trang: thử mở menu ảnh đại diện một lần (thẻ My Plan có thể nằm trong đó), đọc rồi đóng lại. Chỉ khi chính script vừa đăng nhập.
+    if (!expDate && !expTry.popped && !passive && sentSoFar && ++expTry.n >= 3) {
+      var av = exactAvatar();
+      if (av && av.getAttribute('aria-expanded') !== 'true') {
+        expTry.popped = true; try { click(av); } catch (e) { /* bỏ qua */ }
+        setTimeout(function () {
+          var d2 = readExpire(); if (d2 && d2 !== expDate) { expDate = d2; expTry.fresh = true; expTry.at = 0; }
+          try { var av2 = exactAvatar(); if (av2 && av2.getAttribute('aria-expanded') === 'true') click(av2); } catch (e) { /* bỏ qua */ }
+          var av3 = null; try { av3 = exactAvatar(); } catch (e) { /* bỏ qua */ }
+          if (av3 && av3.getAttribute('aria-expanded') === 'true')   // lần bấm lại chưa đóng được thì mới gửi Esc
+          try { ['keydown', 'keyup'].forEach(function (nm) { document.dispatchEvent(new KeyboardEvent(nm, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true })); }); } catch (e) { /* bỏ qua */ }
+          if (!d2) trailPush('khong thay dong Expire (da thu menu avatar)');
+        }, 900);
+      }
+    }
+    return false;
+  }
   function watchCredit(email) {
+    expDate = ''; expTry = { at: 0, n: 0, popped: false, fresh: false };   // tài khoản mới: đọc lại ngày hết hạn từ đầu
     var t0 = Date.now(), cand = null, candAt = 0, sent = null, sentAt = 0, goneAt = 0, last = 0, diagShown = false, viaApi = false, apiMode = false, apiT = 0, chkAt = 0, okLogged = true, lastDomAt = 0, gname0 = null, pausedAt = 0;
     var iv = setInterval(function () {
       var now = Date.now();
@@ -563,6 +616,7 @@
         }
       }
       pausedAt = 0;
+      if (sent !== null && expDue() && !findText(LOGIN_RE) && !acctChanged(email) && checkExpire(email, true)) { try { GM_setValue(CKEY, credJson(email, sent, now)); sentAt = now; } catch (e) { /* bỏ qua */ } }   // đọc được ngày hết hạn gói: gửi ngay cùng số credit hiện có (chạy cả ở chế độ API)
       var v = readCredit(); viaApi = false;
       if (v !== null) lastDomAt = now;
       if (v === null) {   // không đọc được chữ: dùng nguồn API (mặc định hoặc đã học). Lần đầu: câu trả lời còn mới; sau đó: chỉ khi có câu trả lời MỚI hơn lần đã dùng, lần đọc chữ cuối và lần gửi cuối.
@@ -577,7 +631,7 @@
         if (apiMode && sent !== null) {   // chế độ API: số chỉ đổi khi trang tải lại thông tin ví; chưa có câu mới thì cứ chờ (dừng khi đăng xuất / đổi tài khoản)
           if (now - chkAt > 5000) { chkAt = now; okLogged = looksLoggedIn() && !acctChanged(email); }
           if (okLogged) {
-            if (now - sentAt > 120000 && !findText(LOGIN_RE)) { try { GM_setValue(CKEY, JSON.stringify({ e: email, c: sent, t: now })); sentAt = now; } catch (e) { /* bỏ qua */ } }   // báo lại để không bị coi là 'số cũ'
+            if (now - sentAt > 120000 && !findText(LOGIN_RE)) { try { GM_setValue(CKEY, credJson(email, sent, now)); sentAt = now; } catch (e) { /* bỏ qua */ } }   // báo lại để không bị coi là 'số cũ'
             return;
           }
         }
@@ -591,19 +645,19 @@
       if (viaApi) {   // số từ API là dữ liệu đã chốt (không phải chữ đang tải), không cần chờ ổn định
         if (v === sent && now - sentAt <= 120000) return;
         if (!passive && sent === null) rememberName(email, true);   // chỉ lần gửi đầu và không chép đè tên đã nhớ (chưa chờ chữ ổn định nên không chắc hơn bản đồ cũ)
-        try { GM_setValue(CKEY, JSON.stringify({ e: email, c: v, t: now })); if (v !== sent) say('credit còn ' + v + ' (theo API của Tripo), đã gửi cho Team Tools.', 4000); sent = v; sentAt = now; cand = null; } catch (e) { /* bỏ qua */ }
+        try { GM_setValue(CKEY, credJson(email, v, now)); if (v !== sent) say('credit còn ' + v + ' (theo API của Tripo), đã gửi cho Team Tools.', 4000); sent = v; sentAt = now; cand = null; } catch (e) { /* bỏ qua */ }
         return;
       }
       if (v === sent) {   // số không đổi: cứ 2 phút báo lại một lần để Team Tools biết số vẫn còn đúng (không bị coi là 'số cũ')
         cand = null;
-        if (now - sentAt > 120000) { try { GM_setValue(CKEY, JSON.stringify({ e: email, c: v, t: now })); sentAt = now; } catch (e) { /* bỏ qua */ } apiLearn(v, candAt); }
+        if (now - sentAt > 120000) { try { GM_setValue(CKEY, credJson(email, v, now)); sentAt = now; } catch (e) { /* bỏ qua */ } apiLearn(v, candAt); }
         return;
       }
       if (v !== cand) { cand = v; candAt = now; return; }   // số mới: phải giữ nguyên thêm 0,7 giây (loại số tạm lúc đang tải)
       if (now - candAt < 1000) return;
       if (!passive) rememberName(email);   // số đã ổn định và chắc chắn là tài khoản này (vừa đăng nhập / đã xác nhận): nhớ tên trong lời chào
       apiLearn(v, candAt);   // số đã ổn định và đến từ chữ trên giao diện: thời điểm an toàn để đối chiếu với API
-      try { GM_setValue(CKEY, JSON.stringify({ e: email, c: v, t: now })); sent = v; sentAt = now; cand = null; say('credit còn ' + v + ', đã gửi cho Team Tools.', 4000); } catch (e) { /* bỏ qua */ }
+      try { GM_setValue(CKEY, credJson(email, v, now)); sent = v; sentAt = now; cand = null; say('credit còn ' + v + ', đã gửi cho Team Tools.', 4000); } catch (e) { /* bỏ qua */ }
     }, 400);
   }
   // ---- Đăng xuất khi trình duyệt đang ở tài khoản khác ----
