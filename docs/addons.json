@@ -45,11 +45,11 @@
   },
   {
     "name": "uv_toolkit",
-    "title": "UV Toolkit 2.1.2",
+    "title": "UV Toolkit 2.1.4",
     "desc": "Công cụ UV: pie menu cho 3D view và UV editor, checker map, sharp edges từ UV island, chế độ UV sync.",
     "license": "GPL v3",
     "needs": [
-      "Blender 4.2+"
+      "Blender 5.0+"
     ],
     "author": "Ethan Simon-Law",
     "img": "img/uv_toolkit.jpg"
