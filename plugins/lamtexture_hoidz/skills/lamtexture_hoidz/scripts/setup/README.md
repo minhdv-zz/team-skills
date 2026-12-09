@@ -1,0 +1,4 @@
+Backup copies of the MCP/app connection scripts (live copies are in ~/.config/texturecraft/, token in ~/.config/texturecraft/control-token, chmod 600; create it with `head -c 24 /dev/urandom | base64 | tr -d '/+=' > control-token`).
+- launch.sh [file.tcraft]: starts TextureCraft on port 7878 with TEXTURECRAFT_CONTROL_TOKEN from the token file (the app then does not write a random /tmp token).
+- mcp.sh: what `~/.claude.json` mcpServers.texturecraft-app runs (exports the token, `texturecraft-cli mcp --bridge 7878`).
+- connect.sh [file.tcraft]: run FIRST in every session: starts the app if port 7878 is free, writes the token to /tmp/texturecraft-control-7878.token, restarts only THIS Claude's bridge (anchored pkill, parent = the claude process), checks app auth. Paths inside are absolute to this machine: adjust if the AppImage moves.
