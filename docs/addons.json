@@ -104,6 +104,7 @@
     "needs": [
       "Blender 4.2+"
     ],
-    "author": "Dang"
+    "author": "Dang",
+    "img": "img/sketchfab_link_grid.jpg"
   }
 ]
