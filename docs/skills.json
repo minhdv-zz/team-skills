@@ -64,9 +64,14 @@
   },
   {
     "name": "lamtexture_hoidz",
-    "title": "Lamtexture Hoidz",
-    "desc": "Làm texture cho model game 3D trong TextureCraft (ArtCraft, project .tcraft) bằng CLI, kênh JSON hoặc MCP, kèm Blender và Codex (image_gen): tô màu theo vùng, layer fill/mask/generator, SimpleDiffuse…",
-    "needs": [],
-    "author": "nghialt - cử cao đẹp"
+    "title": "Làm texture TextureCraft",
+    "desc": "Làm texture cho model game 3D trong TextureCraft: tô màu theo vùng, layer, bake, kiểm tra UV và xuất baseColor.",
+    "needs": [
+      "TextureCraft",
+      "Blender MCP"
+    ],
+    "author": "nghialt - cử cao đẹp",
+    "img": "img/lamtexture_hoidz.jpg",
+    "desc_full": "Làm texture cho model game 3D (thuyền, súng, cổng thành, nhà bến...) ngay trong TextureCraft (project .tcraft), điều khiển bằng CLI, kênh JSON hoặc MCP, kèm Blender và Codex (image_gen). Tô màu theo vùng, dựng layer fill/mask/generator, vẽ atlas UV bằng script, tạo swatch ván/dây/viền, tách mesh theo vùng, bake/reimport, kiểm tra từng miếng UV rồi xuất baseColor. Gọi bằng cách nói \"làm texture\", \"tô màu\", \"chỉnh texture theo concept\", \"TextureCraft\" hoặc /lamtexture_hoidz."
   }
 ]
