@@ -1,0 +1,8 @@
+{
+  "name": "lamtexture-hoidz",
+  "description": "Làm texture cho model game 3D trong TextureCraft (ArtCraft, project .tcraft) bằng CLI, kênh JSON hoặc MCP, kèm Blender và Codex (image_gen): tô màu theo vùng, layer fill/mask/generator, SimpleDiffuse…",
+  "version": "1.0.0",
+  "author": {
+    "name": "nghialt - cử cao đẹp"
+  }
+}

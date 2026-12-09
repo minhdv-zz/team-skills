@@ -25,6 +25,11 @@
       "description": "Gradient-map UV texturing for Blender game props/gates on the color2/T_Colorpalette strips with TuDN's 3D lighting and color rules (cylinder shading, 3-level white, Unity-aware values). Use for /gm3d…"
     },
     {
+      "name": "lamtexture-hoidz",
+      "source": "./plugins/lamtexture_hoidz",
+      "description": "Làm texture cho model game 3D trong TextureCraft (ArtCraft, project .tcraft) bằng CLI, kênh JSON hoặc MCP, kèm Blender và Codex (image_gen): tô màu theo vùng, layer fill/mask/generator, SimpleDiffuse…"
+    },
+    {
       "name": "model-routing-dang",
       "source": "./plugins/model-routing-dang",
       "description": "Lets the lead choose which AI model runs each task of the 3D Automation - Dangpbh pipeline (GPT image model for concepts, Claude model and effort for 3D work, Claude or GPT model for skill creation a…"

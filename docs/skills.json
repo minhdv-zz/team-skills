@@ -61,5 +61,12 @@
     "img": "img/game-ready-mesh.jpg",
     "author": "Kienkhooc",
     "desc_full": "Đưa model 3D có sẵn (xuất từ Tripo, Meshy hoặc mesh AI, định dạng GLB/FBX/OBJ) về chuẩn game-ready đo được trong Blender: dọn topology và edge loop, giữ số tam giác trong ngân sách, vá lỗ thủng, bỏ n-gon, chỉnh pivot/origin, UV, rồi xuất sang Unity. Làm theo quy trình kiểm tra → lên kế hoạch → sửa → kiểm tra lại → xuất, không báo xong khi chưa kiểm tra lại đạt. Gọi bằng cách nói \"sửa model\", \"tối ưu mesh\", \"retopo\", \"giảm poly\", \"xuất Unity\"."
+  },
+  {
+    "name": "lamtexture_hoidz",
+    "title": "Lamtexture Hoidz",
+    "desc": "Làm texture cho model game 3D trong TextureCraft (ArtCraft, project .tcraft) bằng CLI, kênh JSON hoặc MCP, kèm Blender và Codex (image_gen): tô màu theo vùng, layer fill/mask/generator, SimpleDiffuse…",
+    "needs": [],
+    "author": "nghialt - cử cao đẹp"
   }
 ]
