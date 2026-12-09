@@ -111,7 +111,7 @@ def sync_skills():
         if n not in have:
             entry = {
                 "name": n,
-                "title": pretty(fm.get("name") or n),
+                "title": "/" + (fm.get("name") or n),
                 "desc": clip(fm.get("description", ""), 200),
                 "needs": [],
                 "author": fm.get("author", ""),

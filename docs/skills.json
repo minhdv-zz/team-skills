@@ -1,7 +1,7 @@
 [
   {
     "name": "copymau-hoidz",
-    "title": "Copy màu model",
+    "title": "/copymau-hoidz",
     "desc": "Copy màu giữa các model hoặc bộ phận Blender (palette/UV), giữ nguyên hình học.",
     "needs": [
       "Blender MCP"
@@ -12,7 +12,7 @@
   },
   {
     "name": "export_hoidz",
-    "title": "Xuất FBX sang Unity",
+    "title": "/export_hoidz",
     "desc": "Xuất mesh từ Blender sang Unity bằng add-on ACT với cài đặt cố định.",
     "needs": [
       "Blender MCP",
@@ -24,7 +24,7 @@
   },
   {
     "name": "tb-hoidz",
-    "title": "Texture bằng palette",
+    "title": "/tb-hoidz",
     "desc": "Tô texture model Blender bằng palette-strip gradient UV từ ảnh concept.",
     "needs": [
       "Blender MCP"
@@ -35,7 +35,7 @@
   },
   {
     "name": "gm3d-tudn",
-    "title": "GM3D TuDN",
+    "title": "/gm3d-tudn",
     "desc": "Tô texture gradient map cho cổng và prop game trong Blender trên dải palette, theo quy tắc ánh sáng 3D và màu của TuDN.",
     "needs": [],
     "author": "TuDN",
@@ -44,7 +44,7 @@
   },
   {
     "name": "model-routing-dang",
-    "title": "Chọn model AI cho từng việc",
+    "title": "/model-routing-dang",
     "desc": "Cho người phụ trách chọn model AI nào chạy từng việc trong quy trình 3D Automation của Dang: vẽ concept, dựng 3D, tạo hoặc sửa skill.",
     "needs": [],
     "author": "dangpbh",
@@ -53,7 +53,7 @@
   },
   {
     "name": "game-ready-mesh",
-    "title": "Sửa mesh chuẩn game",
+    "title": "/game-ready-mesh",
     "desc": "Sửa và tối ưu model 3D có sẵn (Tripo/Meshy/mesh AI, GLB/FBX/OBJ) thành mesh game sạch trong Blender.",
     "needs": [
       "Blender MCP"
@@ -64,7 +64,7 @@
   },
   {
     "name": "lamtexture_hoidz",
-    "title": "Làm texture TextureCraft",
+    "title": "/lamtexture_hoidz",
     "desc": "Làm texture cho model game 3D trong TextureCraft: tô màu theo vùng, layer, bake, kiểm tra UV và xuất baseColor.",
     "needs": [
       "TextureCraft",
