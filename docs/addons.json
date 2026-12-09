@@ -95,5 +95,15 @@
     "folder": "pie_menu_editor",
     "author": "roaoao, pluglug",
     "img": "img/pie_menu_editor_fork.jpg"
+  },
+  {
+    "name": "sketchfab_link_grid",
+    "title": "Sketchfab Link to Grid (Dang)",
+    "desc": "Paste Sketchfab links, generate each model with SketchDump and import them straight into Blender, laid out on a grid so they never overlap.",
+    "license": "",
+    "needs": [
+      "Blender 4.2+"
+    ],
+    "author": "Dang"
   }
 ]
