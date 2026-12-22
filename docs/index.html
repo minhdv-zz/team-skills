@@ -269,7 +269,7 @@
   <div id="contrib" style="display:none">
     <div class="card" style="border-color:var(--acc);gap:14px">
       <h3 style="font-size:20px">Đóng góp skill hoặc addon của bạn</h3>
-      <div style="color:var(--mut)">Cần tài khoản GitHub. Chủ repo duyệt xong mới hiện cho cả team.</div>
+      <div style="color:var(--mut)">Cần tài khoản GitHub. Chủ repo duyệt xong mới hiện cho cả team (skill do chính chủ repo gửi thì lên thẳng).</div>
       <ol class="steps">
         <li>
           <b>Chọn skill hoặc addon trên máy bạn, bấm Đóng góp</b>
@@ -1360,7 +1360,7 @@ function renderLocalRows(){
   $('lRows').innerHTML = items.length ? items.map(function(x){
     var idx = LOCAL_ITEMS.indexOf(x);
     var act = x.state === 'same' ? '<span class="chip ok">Đã đóng góp</span>'
-      : isSyncing(x) ? '<span class="chip ok">Đã duyệt, đang đồng bộ</span>'
+      : isSyncing(x) ? '<span class="chip ok">Đã lên kho, đang đồng bộ</span>'
       : isPendingName(x.name) ? '<span class="chip wait">' + (SENT[x.name] || !x.shared ? 'Đang chờ duyệt' : 'Đang có bản chờ duyệt') + '</span>'
       : x.shared && x.state === 'ahead' ? '<button class="pri" data-i="' + idx + '">Gửi bản mới</button>'
       : x.shared && differs(x.state) ? '<span class="chip wait" style="margin-right:8px">Khác bản trong kho</span><button data-i="' + idx + '">So sánh</button>'
@@ -1413,6 +1413,8 @@ function ctDiff(j){
 }
 function ctRender(j){
   var needAuthor = j.kind === 'skill' && !j.author;
+  var direct = !!j.direct;   // the owner's own skill: goes live without a separate approval
+  CT.seen = j.seen;
   var errs = j.errors.filter(function(m){ return !(needAuthor && m.indexOf("thiếu 'author:'") >= 0); });
   var saved = ''; try{ saved = localStorage.getItem('tt_author') || ''; }catch(e){}
   var consent = j.kind === 'addon' ? 'Addon này miễn phí và được phép chia sẻ lại. Tôi đồng ý công khai cho cả team.' : 'Tôi đồng ý công khai skill này cho cả team dùng.';
@@ -1421,12 +1423,14 @@ function ctRender(j){
     + (errs.length ? '<div class="warnbox" style="margin-bottom:10px"><b>Cần sửa trước khi gửi:</b><br>' + errs.map(esc).join('<br>') + '</div>' : '')
     + (j.warnings.length ? '<div class="chip wait" style="display:block;border-radius:8px;padding:8px 12px;margin-bottom:10px;white-space:normal"><b>Lưu ý:</b><br>' + j.warnings.slice(0,5).map(esc).join('<br>') + '</div>' : '')
     + (needAuthor ? '<label style="display:block;margin-bottom:10px">Tên tác giả hiển thị (bắt buộc)<br><input id="ctAuthor" value="' + esc(saved) + '" placeholder="Tên của bạn" style="width:100%;margin-top:6px"></label>' : '')
-    + (errs.length ? '' : '<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="ctOk" style="margin-top:4px"> <span>' + esc(consent) + '</span></label>')
-    + '<div class="fine">Gửi xong, chủ repo sẽ duyệt rồi mới ' + (j.diff ? 'thay bản trong kho' : 'hiện cho cả team') + '.</div>'
-    + '<div class="row"><button onclick="ctClose()">Hủy</button>' + (errs.length ? '' : '<button class="pri" id="ctSend" disabled>Gửi để duyệt</button>') + '</div>');
+    + (errs.length ? '' : '<label style="display:' + (direct ? 'none' : 'flex') + ';gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox"' + (direct ? ' checked' : '') + ' id="ctOk" style="margin-top:4px"> <span>' + esc(consent) + '</span></label>')
+    + '<div class="fine">' + (direct ? 'Bạn là chủ kho: bấm là lên thẳng cho cả team, không cần duyệt.'
+        : j.owner && j.held ? 'Có mục cần xem lại ở phần Lưu ý, nên bản này sẽ nằm ở tab Chờ duyệt chứ không lên thẳng. Kho là công khai: gửi rồi thì ai cũng đọc được, kể cả khi chưa duyệt.' : 'Gửi xong, chủ repo sẽ duyệt rồi mới ' + (j.diff ? 'thay bản trong kho' : 'hiện cho cả team') + '.') + '</div>'
+    + '<div class="row"><button onclick="ctClose()">Hủy</button>' + (errs.length ? '' : '<button class="pri" id="ctSend" disabled>' + (direct ? 'Đẩy lên kho' : 'Gửi để duyệt') + '</button>') + '</div>');
   if(errs.length) return;
   function upd(){ $('ctSend').disabled = !($('ctOk').checked && (!needAuthor || $('ctAuthor').value.trim().length >= 2)); }
   $('ctOk').addEventListener('change', upd);
+  upd();
   if(needAuthor) $('ctAuthor').addEventListener('input', upd);
   $('ctSend').addEventListener('click', function(){
     CT.author = needAuthor ? $('ctAuthor').value.trim() : '';
@@ -1439,19 +1443,25 @@ function ctSendNow(){
   if(CT.sending) return;
   CT.sending = true;
   ctShow('<div class="fine">Đang gửi lên GitHub...</div>');
-  ctPost({confirm:true, author:CT.author}).then(function(j){
+  ctPost({confirm:true, author:CT.author, seen:CT.seen}).then(function(j){
     if(j.login && j.login.code){
       ctShow('<div class="msg-body">Lần đầu cần đăng nhập GitHub. Mở trang bên dưới, nhập mã này rồi bấm Authorize.</div>'
         + '<div style="text-align:center;margin-top:12px"><div style="font:700 30px Consolas,monospace;letter-spacing:.1em;background:#0b0f14;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px">' + esc(j.login.code) + '</div>'
         + '<a class="btn pri" href="' + esc(j.login.url) + '" target="_blank" rel="noopener noreferrer">Mở trang nhập mã GitHub</a> <button id="ctCopy">Copy mã</button></div>'
         + '<div class="row"><button onclick="ctClose()">Hủy</button><button class="pri" id="ctGo">Đã nhập xong, tiếp tục</button></div>');
       $('ctCopy').onclick = function(){ copy(j.login.code, this); };
-      $('ctGo').onclick = ctSendNow;
+      $('ctGo').onclick = function(){   // now that the account is known, the owner's own skill may go live directly: show that first
+        ctPost({}).then(function(k){ if(k.ok && k.direct && !(CT.seen || {}).direct) ctRender(k); else ctSendNow(); }).catch(function(e){ ctMsg(esc(e.message)); });
+      };
       return;
     }
     if(!j.ok){ ctMsg(esc(j.error || 'Không gửi được.') + (j.errors && j.errors.length ? '<br>' + j.errors.map(esc).join('<br>') : '')); return; }
-    SENT[x.name] = Date.now(); renderLocal();
-    ctShow('<div class="msg-body">Đã gửi! Chủ repo sẽ duyệt, được gộp thì cả team thấy trên trang.</div>'
+    if(j.merged) MERGED[x.name] = Date.now(); else SENT[x.name] = Date.now();
+    renderLocal();
+    if(!j.merged) loadPending().then(function(){ if(TAB === 'contrib') renderLocal(); });
+    ctShow('<div class="msg-body">' + (j.merged ? 'Đã lên kho! Sau 1-2 phút cả team thấy bản này.'
+        : j.held ? 'Đã gửi nhưng chưa lên thẳng được: ' + esc(j.held) + ' Vào tab Chờ duyệt để xem và duyệt.'
+        : 'Đã gửi! Chủ repo sẽ duyệt, được gộp thì cả team thấy trên trang.') + '</div>'
       + '<div class="row"><a class="btn" href="' + esc(j.prUrl) + '" target="_blank" rel="noopener noreferrer">Xem Pull Request</a><button class="pri" onclick="ctClose()">Xong</button></div>');
   }).catch(function(e){ ctMsg(esc(e.message)); }).finally(function(){ CT.sending = false; });
 }

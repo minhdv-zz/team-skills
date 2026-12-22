@@ -1,6 +1,6 @@
 # Đóng góp skill
 
-Ai cũng đóng góp được, cần một tài khoản GitHub. Mọi đóng góp đi qua **Pull Request** và được chủ repo duyệt trước khi gộp.
+Ai cũng đóng góp được, cần một tài khoản GitHub. Mọi đóng góp đi qua **Pull Request** và được chủ repo duyệt trước khi gộp. Riêng skill do chính chủ repo gửi thì gộp ngay.
 
 ## Cách nhanh nhất: nhờ Claude trong Paseo
 
@@ -11,7 +11,7 @@ Ai cũng đóng góp được, cần một tài khoản GitHub. Mọi đóng gó
 5. Chưa đăng nhập GitHub thì plugin mở trang `github.com/login/device`. Nhập mã hiện ra, bấm **Authorize**. Token chỉ nằm trong bộ nhớ, hết hạn sau khoảng 8 giờ. Thu hồi: https://github.com/settings/applications
 6. Plugin tự tạo bản sao (nếu bạn chưa có quyền ghi), nhánh, commit và Pull Request, rồi Claude báo link.
 
-Tên người đóng góp là tài khoản GitHub bạn đăng nhập. Vẫn cần tài khoản GitHub, và chủ repo duyệt từng Pull Request.
+Tên người đóng góp là tài khoản GitHub bạn đăng nhập. Vẫn cần tài khoản GitHub, và chủ repo duyệt từng Pull Request của người khác.
 
 ## Cách thủ công (trên trang web)
 
@@ -64,7 +64,7 @@ Một bot (`scripts/sync.py`, chạy qua GitHub Action) tự tạo `plugin.json`
 
 1. Sửa skill ngay trong thư mục skill trên máy (ví dụ `~/.claude/skills/<ten-skill>`).
 2. Mở trang web → tab **Đóng góp**. Skill đã sửa có nút **Gửi bản mới**. Bấm vào để xem file nào thêm, sửa, xóa, rồi gửi.
-3. Chủ repo duyệt. Sau 1-2 phút, ai đã cài skill đó sẽ thấy nút **Cập nhật** ở tab **Skill**. Bản cũ trên máy họ được sao lưu ở `~/.team-skills/backup` trước khi thay (giữ 5 bản gần nhất mỗi skill).
+3. Chủ repo duyệt (chính chủ repo gửi thì lên thẳng, không qua bước này, trừ khi kiểm tra tự động báo lỗi). Sau 1-2 phút, ai đã cài skill đó sẽ thấy nút **Cập nhật** ở tab **Skill**. Bản cũ trên máy họ được sao lưu ở `~/.team-skills/backup` trước khi thay (giữ 5 bản gần nhất mỗi skill).
 
 Trang web so sánh theo nội dung file (`docs/skill-state.json`, do `scripts/sync.py` tạo), không cần tăng số `version`. Không sửa tay file này. Nếu trang ghi "khác bản trong kho" nghĩa là hai bên cùng đổi hoặc không rõ bản nào mới hơn: bấm **So sánh** để xem rồi tự chọn. Khi cập nhật, tên tác giả giữ theo bản trong kho.
 

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { api, ensureSession, logout, pendingLogin } from "./contribute";
 
-const OWNER = "minhdv-zz";
+export const OWNER = "minhdv-zz";
 const REPOS = new Set([`${OWNER}/team-skills`, `${OWNER}/team-blender-addons`]);
 
 export type ReviewResult =
@@ -91,7 +91,12 @@ export async function reviewPr(repo: string, number: number, action: string, all
     for (const run of runs.json.workflow_runs) await api(session, "POST", `/repos/${repo}/actions/runs/${run.id}/approve`);
   }
 
-  const m = await api(session, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: "squash", sha });
+  let m = await api(session, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: "squash", sha });
+  // GitHub needs a few seconds after a Pull Request is opened to work out whether it can be merged.
+  for (let i = 0; i < 4 && (m.status === 405 || m.status === 409); i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    m = await api(session, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: "squash", sha });
+  }
   if (m.status !== 200) return { ok: false, error: `Không gộp được (HTTP ${m.status}): ${String(m.json?.message ?? "").slice(0, 200)}` };
   clearPendingCache();
   return { ok: true, done: "merged" };

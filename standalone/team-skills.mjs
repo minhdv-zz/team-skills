@@ -142,7 +142,7 @@ function addonAuthor(src) {
 function checkContribution(kind, name, src) {
   const issues = [];
   const err = (message) => issues.push({ level: "error", message });
-  const warn = (message) => issues.push({ level: "warning", message });
+  const warn = (message, minor = false) => issues.push({ level: "warning", message, minor });
   if (!NAME_RE.test(name)) err("T\xEAn ph\u1EA3i g\u1ED3m 2-64 k\xFD t\u1EF1 ch\u1EEF, s\u1ED1, '-' ho\u1EB7c '_'.");
   const files = walk(src);
   const total = files.reduce((s, f) => s + f.size, 0);
@@ -154,8 +154,8 @@ function checkContribution(kind, name, src) {
   let description = "";
   if (kind === "skill") {
     const md = join(src, "SKILL.md");
-    if (!existsSync(md)) {
-      warn("Thi\u1EBFu SKILL.md.");
+    if (!files.some((f) => f.rel === "SKILL.md")) {
+      warn("Thi\u1EBFu SKILL.md (ph\u1EA3i l\xE0 file th\u1EADt, vi\u1EBFt hoa \u0111\xFAng t\xEAn).");
     } else {
       const fm = frontMatter(readFileSync(md, "utf8"));
       if (!fm) {
@@ -183,13 +183,20 @@ function checkContribution(kind, name, src) {
     if (f.size > perFile) err(`${f.rel}: ${(f.size / 1e6).toFixed(1)} MB v\u01B0\u1EE3t gi\u1EDBi h\u1EA1n ${perFile / 1024 / 1024} MB.`);
     if (kind === "skill" && BAD_EXT_SKILL.has(ext)) warn(`${f.rel}: kh\xF4ng nh\u1EADn file ch\u1EA1y ho\u1EB7c c\xE0i \u0111\u1EB7t trong skill.`);
     if (kind === "addon" && BINARY_EXT_ADDON.has(ext)) warn(`${f.rel}: file bi\xEAn d\u1ECBch, ng\u01B0\u1EDDi duy\u1EC7t s\u1EBD ki\u1EC3m tra ngu\u1ED3n g\u1ED1c.`);
-    if (TEXT_EXT.has(ext) && f.size <= 2 * 1024 * 1024) {
+    if (kind === "skill" && ext === ".json" && f.size <= perFile) {
+      try {
+        JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(f.abs)));
+      } catch {
+        warn(`${f.rel}: file JSON sai c\xFA ph\xE1p.`);
+      }
+    }
+    if (TEXT_EXT.has(ext) && f.size <= perFile) {
       const text = readFileSync(f.abs, "utf8");
       for (const [re, label] of SECRET_PATTERNS) {
         if (re.test(text)) warn(`${f.rel}: c\xF3 v\u1EBB ch\u1EE9a ${label}. H\xE3y x\xF3a tr\u01B0\u1EDBc khi g\u1EEDi.`);
       }
       const abs = /\b[A-Za-z]:[\/](?!Windows\b|Program Files\b)[^\s"'`)\]]{3,}|(?<![\w.~-])\/(?:home|Users)\/[^\s"'`)\]\/]+\/[^\s"'`)\]]{2,}/.exec(text);
-      if (abs) warn(`${f.rel}: c\xF3 \u0111\u01B0\u1EDDng d\u1EABn ri\xEAng c\u1EE7a m\xE1y b\u1EA1n (v\xED d\u1EE5 ${abs[0].slice(0, 60)}). N\xEAn thay b\u1EB1ng \u0111\u01B0\u1EDDng d\u1EABn chung ho\u1EB7c \u0111\u1EC3 skill h\u1ECFi ng\u01B0\u1EDDi d\xF9ng.`);
+      if (abs) warn(`${f.rel}: c\xF3 \u0111\u01B0\u1EDDng d\u1EABn ri\xEAng c\u1EE7a m\xE1y b\u1EA1n (v\xED d\u1EE5 ${abs[0].slice(0, 60)}). N\xEAn thay b\u1EB1ng \u0111\u01B0\u1EDDng d\u1EABn chung ho\u1EB7c \u0111\u1EC3 skill h\u1ECFi ng\u01B0\u1EDDi d\xF9ng.`, true);
     }
   }
   return { files, issues, author, description };
@@ -435,7 +442,7 @@ async function submitContribution(opts) {
     }),
     "M\u1EDF Pull Request"
   );
-  return { prUrl: String(pr.html_url), branch, direct: work === upstream };
+  return { repo: upstream, number: Number(pr.number), prUrl: String(pr.html_url), branch, direct: work === upstream };
 }
 
 // server/platform.ts
@@ -1164,7 +1171,11 @@ async function reviewPr(repo, number, action, allowOutside) {
   if (runs.status === 200 && Array.isArray(runs.json?.workflow_runs)) {
     for (const run of runs.json.workflow_runs) await api(session2, "POST", `/repos/${repo}/actions/runs/${run.id}/approve`);
   }
-  const m = await api(session2, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: "squash", sha: sha2 });
+  let m = await api(session2, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: "squash", sha: sha2 });
+  for (let i = 0; i < 4 && (m.status === 405 || m.status === 409); i++) {
+    await new Promise((r) => setTimeout(r, 2e3));
+    m = await api(session2, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: "squash", sha: sha2 });
+  }
   if (m.status !== 200) return { ok: false, error: `Kh\xF4ng g\u1ED9p \u0111\u01B0\u1EE3c (HTTP ${m.status}): ${String(m.json?.message ?? "").slice(0, 200)}` };
   clearPendingCache();
   return { ok: true, done: "merged" };
@@ -1264,6 +1275,20 @@ async function localItems() {
   }
   return out;
 }
+var majorIssues = (issues) => issues.filter((i) => i.level === "warning" && !i.minor).map((i) => i.message);
+var isOwnerLogin = (login) => String(login ?? "").toLowerCase() === OWNER;
+async function publishOwn(r, s) {
+  let why;
+  try {
+    const m = await reviewPr(r.repo, r.number, "merge", false);
+    if (m.ok) return "";
+    why = m.error ?? "C\u1EA7n \u0111\u0103ng nh\u1EADp GitHub \u0111\u1EC3 duy\u1EC7t.";
+  } catch (e) {
+    why = e instanceof Error ? e.message : String(e);
+  }
+  const pr = await api(s, "GET", `/repos/${r.repo}/pulls/${r.number}`).catch(() => null);
+  return pr?.json?.merged === true ? "" : why;
+}
 var STATE_NOTE = {
   same: "",
   behind: ", kho c\xF3 b\u1EA3n m\u1EDBi h\u01A1n",
@@ -1296,6 +1321,14 @@ Skill n\u1EB1m trong th\u01B0 m\u1EE5c .claude/skills c\u1EE7a m\u1ED9t d\u1EF1 
   );
 }
 async function runContribute(input) {
+  const temps = [];
+  try {
+    return await contributeOnce(input, temps);
+  } finally {
+    for (const t of temps) rmSync4(t, { recursive: true, force: true });
+  }
+}
+async function contributeOnce(input, temps) {
   const kind = input.kind;
   if (kind !== "skill" && kind !== "addon") return reply("kind ph\u1EA3i l\xE0 'skill' ho\u1EB7c 'addon'.", true);
   let src = null;
@@ -1336,7 +1369,14 @@ async function runContribute(input) {
     if (state === "diverged") caution = "L\u01AFU \xDD: kho chung c\u0169ng \u0111\xE3 c\xF3 b\u1EA3n m\u1EDBi k\u1EC3 t\u1EEB b\u1EA3n n\xE0y b\u1EAFt \u0111\u1EA7u s\u1EEDa. G\u1EEDi l\xEAn s\u1EBD b\u1ECF ph\u1EA7n m\u1EDBi \u0111\xF3. H\xE3y h\u1ECFi ng\u01B0\u1EDDi d\xF9ng tr\u01B0\u1EDBc.\n";
     if (state === "unknown") caution = "L\u01AFU \xDD: kh\xF4ng r\xF5 b\u1EA3n n\xE0o m\u1EDBi h\u01A1n. H\xE3y cho ng\u01B0\u1EDDi d\xF9ng xem danh s\xE1ch file v\xE0 h\u1ECFi h\u1ECD c\xF3 ch\u1EAFc b\u1EA3n n\xE0y l\xE0 b\u1EA3n m\u1EDBi kh\xF4ng.\n";
   }
-  const checked = checkContribution(kind, name, src);
+  let from = src;
+  const credited = diff ? await teamAuthor(name) : "";
+  if (credited) {
+    const p = prepareSkill(src, name, credited, true);
+    from = p.src;
+    if (p.tmp) temps.push(p.tmp);
+  }
+  const checked = checkContribution(kind, name, from);
   const errors = checked.issues.filter((i) => i.level === "error");
   const warnings = checked.issues.filter((i) => i.level === "warning");
   const report = `Ngu\u1ED3n: ${src}
@@ -1363,7 +1403,8 @@ ${warnings.map((i) => "- " + i.message).join("\n")}` : "");
       report + "\n\nCH\u01AFA G\u1EECI. H\xE3y h\u1ECFi ng\u01B0\u1EDDi d\xF9ng: (1) \u0111\u1ED3ng \xFD c\xF4ng khai n\u1ED9i dung n\xE0y trong kho chung" + (kind === "addon" ? ", (2) addon n\xE0y mi\u1EC5n ph\xED v\xE0 gi\u1EA5y ph\xE9p cho ph\xE9p chia s\u1EBB l\u1EA1i" : "") + ". H\u1ECD \u0111\u1ED3ng \xFD th\xEC g\u1ECDi l\u1EA1i v\u1EDBi share_confirmed=true."
     );
   }
-  const login = await ensureSession(9e4);
+  const gitS = kind === "skill" ? await gitSession(false).catch(() => null) : null;
+  const login = gitS ? { session: gitS, message: "" } : await ensureSession(9e4);
   if (!login.session) return reply(login.message);
   try {
     const r = await submitContribution({
@@ -1379,11 +1420,19 @@ ${warnings.map((i) => "- " + i.message).join("\n")}` : "");
       s: login.session
     });
     if (kind === "skill") recordSent(src);
+    let outcome = "Ch\u1EE7 repo s\u1EBD duy\u1EC7t. Sau khi \u0111\u01B0\u1EE3c g\u1ED9p, danh s\xE1ch tr\xEAn trang web t\u1EF1 c\u1EADp nh\u1EADt trong v\xE0i ph\xFAt.";
+    if (kind === "skill" && isOwnerLogin(login.session.login)) {
+      const held = majorIssues(checked.issues)[0] ?? await publishOwn(r, login.session);
+      outcome = held ? `\u0110\xE2y l\xE0 t\xE0i kho\u1EA3n ch\u1EE7 kho nh\u01B0ng ch\u01B0a l\xEAn th\u1EB3ng \u0111\u01B0\u1EE3c: ${held} Pull Request v\u1EABn m\u1EDF, xem v\xE0 duy\u1EC7t \u1EDF tab Ch\u1EDD duy\u1EC7t tr\xEAn trang web.` : "\u0110\xE2y l\xE0 t\xE0i kho\u1EA3n ch\u1EE7 kho n\xEAn \u0111\xE3 l\xEAn th\u1EB3ng kho chung, kh\xF4ng c\u1EA7n duy\u1EC7t. Trang web c\u1EADp nh\u1EADt sau 1-2 ph\xFAt.";
+    }
+    if (checked.issues.some((i) => i.message.includes("c\xF3 v\u1EBB ch\u1EE9a"))) {
+      outcome += "\nQUAN TR\u1ECCNG: n\u1ED9i dung v\u1EEBa g\u1EEDi c\xF3 v\u1EBB ch\u1EE9a kh\xF3a ho\u1EB7c m\u1EADt kh\u1EA9u v\xE0 \u0111\xE3 c\xF4ng khai tr\xEAn GitHub. H\xE3y thu h\u1ED3i kh\xF3a \u0111\xF3 ngay, r\u1ED3i \u0111\xF3ng Pull Request.";
+    }
     return reply(
       `\u0110\xE3 g\u1EEDi \u0111\xF3ng g\xF3p t\u1EEB t\xE0i kho\u1EA3n GitHub '${login.session.login}'.
 Pull Request: ${r.prUrl}
 ` + (diff ? `Th\xEAm ${diff.added.length}, s\u1EEDa ${diff.changed.length}, x\xF3a kh\u1ECFi kho ${diff.missing.length} file${diff.missing.length ? ": " + diff.missing.join(", ") : ""}.
-` : "") + "Ch\u1EE7 repo s\u1EBD duy\u1EC7t. Sau khi \u0111\u01B0\u1EE3c g\u1ED9p, danh s\xE1ch tr\xEAn trang web t\u1EF1 c\u1EADp nh\u1EADt trong v\xE0i ph\xFAt."
+` : "") + outcome
     );
   } catch (e) {
     return reply("G\u1EEDi kh\xF4ng th\xE0nh c\xF4ng: " + (e instanceof Error ? e.message : String(e)), true);
@@ -1402,12 +1451,27 @@ function patchFrontMatter(text, name, author, forceAuthor = false) {
   const setLine = (key, value, onlyIfMissing) => {
     const i = lines.findIndex((l) => new RegExp("^" + key + "[ 	]*:").test(l));
     if (i >= 0) {
-      if (!onlyIfMissing || !lines[i].split(":").slice(1).join(":").trim()) lines[i] = `${key}: ${value}`;
+      if (!onlyIfMissing || !lines[i].split(":").slice(1).join(":").replace(/["'\s]/g, "")) lines[i] = `${key}: ${value}`;
     } else lines.push(`${key}: ${value}`);
   };
   setLine("name", name, false);
   if (author) setLine("author", JSON.stringify(author), !forceAuthor);
   return "---" + nl + lines.join(nl) + nl + "---" + text.slice(m[0].length);
+}
+function prepareSkill(src, name, author, forceAuthor) {
+  const text = readFileSync4(join5(src, "SKILL.md"), "utf8");
+  const fixed = patchFrontMatter(text, name, author, forceAuthor);
+  if (fixed === text) return { src, tmp: null };
+  const tmp = mkdtempSync2(join5(tmpdir2(), "team-contrib-"));
+  const dest = join5(tmp, name);
+  try {
+    cpSync2(realpathSync3(src), dest, { recursive: true, dereference: true });
+    writeFileSync4(join5(dest, "SKILL.md"), fixed);
+  } catch (e) {
+    rmSync4(tmp, { recursive: true, force: true });
+    throw e;
+  }
+  return { src: dest, tmp };
 }
 var recentSends = /* @__PURE__ */ new Map();
 async function webContribute(input) {
@@ -1444,28 +1508,27 @@ async function webContributeOnce(input) {
     expectTree = shared[it.name].tree;
     sharedAuthor = await teamAuthor(it.name);
   }
+  const local = it.kind === "skill" ? contentHash(contentFiles(it.path)) : "";
+  if (input.confirm && (diff || input.seen) && (input.seen?.local !== local || input.seen?.tree !== expectTree)) {
+    return { ok: false, error: "Skill n\xE0y v\u1EEBa thay \u0111\u1ED5i (tr\xEAn m\xE1y ho\u1EB7c trong kho chung) sau khi b\u1EA1n m\u1EDF h\u1ED9p n\xE0y. \u0110\xF3ng l\u1EA1i, t\u1EA3i l\u1EA1i trang r\u1ED3i xem l\u1EA1i tr\u01B0\u1EDBc khi g\u1EEDi." };
+  }
   let tmp = null;
   try {
     let src = it.path;
     const author = sharedAuthor || String(input.author ?? "").trim().slice(0, 80);
-    if (it.kind === "skill") {
-      const text = readFileSync4(join5(src, "SKILL.md"), "utf8");
-      const fixed = patchFrontMatter(text, it.name, author, sharedAuthor !== "");
-      if (fixed !== text) {
-        tmp = mkdtempSync2(join5(tmpdir2(), "team-contrib-"));
-        const dest = join5(tmp, it.name);
-        cpSync2(src, dest, { recursive: true });
-        writeFileSync4(join5(dest, "SKILL.md"), fixed);
-        src = dest;
-      }
-    }
+    if (it.kind === "skill") ({ src, tmp } = prepareSkill(src, it.name, author, sharedAuthor !== ""));
     const checked = checkContribution(it.kind, it.name, src);
     const errors = checked.issues.filter((i) => i.level === "error").map((i) => i.message);
-    const warnings = checked.issues.filter((i) => i.level === "warning").map((i) => i.message);
+    const major = majorIssues(checked.issues);
+    const warnings = [...major, ...checked.issues.filter((i) => i.level === "warning" && i.minor).map((i) => i.message)];
     const base = { ok: true, kind: it.kind, name: it.name, files: checked.files.length, author: checked.author, description: checked.description, errors, warnings, ...diff ? { update: true, state: it.state, diff } : {} };
-    if (!input.confirm) return { ...base, stage: "check" };
+    const gitS = await gitSession(false).catch(() => null);
+    if (!input.confirm) {
+      const direct = it.kind === "skill" && isOwnerLogin(gitS?.login ?? currentLogin());
+      const held2 = major.filter((m) => checked.author || !m.includes("thi\u1EBFu 'author:'"));
+      return { ...base, stage: "check", direct: direct && held2.length === 0, held: held2[0] ?? "", owner: direct, seen: { local, tree: expectTree, direct: direct && held2.length === 0 } };
+    }
     if (errors.length) return { ...base, ok: false, error: "C\xF2n l\u1ED7i c\u1EA7n s\u1EEDa tr\u01B0\u1EDBc khi g\u1EEDi." };
-    const gitS = await gitSession(false);
     const login = gitS ? { session: gitS } : await ensureSession(1500);
     if (!login.session) return { ok: false, login: pendingLogin() };
     const r = await submitContribution({
@@ -1481,7 +1544,10 @@ async function webContributeOnce(input) {
       s: login.session
     });
     if (it.kind === "skill") recordSent(it.path);
-    return { ...base, stage: "sent", prUrl: r.prUrl, as: login.session.login };
+    const sent = { ...base, stage: "sent", prUrl: r.prUrl, as: login.session.login };
+    if (it.kind !== "skill" || !input.seen?.direct || !isOwnerLogin(login.session.login)) return sent;
+    const held = major[0] ?? await publishOwn(r, login.session);
+    return { ...sent, merged: !held, held };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   } finally {
@@ -1614,7 +1680,7 @@ function runUpdate() {
 
 // server/http.ts
 var PORT = 47653;
-var FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex", "skill-state"];
+var FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex", "skill-state", "owner-direct"];
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set(["https://minhdv-zz.github.io"]);
 var ALLOWED_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1:" + PORT, "localhost:" + PORT]);
 function setCors(req, res) {
@@ -1817,7 +1883,7 @@ var TOOLS = [
   },
   {
     name: "team_skills_contribute",
-    description: "Contribute a local Claude skill or Blender addon to the shared team repositories by opening a GitHub Pull Request that the owner reviews. Call with dry_run=true first and fix reported errors; ask the user to confirm publishing (and, for addons, that it is free and redistributable) before calling with share_confirmed=true. If the user is not signed in to GitHub, the sign-in page opens and a code is returned: tell the user to enter it, then call again.",
+    description: "Contribute a local Claude skill or Blender addon to the shared team repositories by opening a GitHub Pull Request that the owner reviews. A skill sent from the owner's own GitHub account goes live at once, without a separate review. Call with dry_run=true first and fix reported errors; ask the user to confirm publishing (and, for addons, that it is free and redistributable) before calling with share_confirmed=true. If the user is not signed in to GitHub, the sign-in page opens and a code is returned: tell the user to enter it, then call again.",
     inputSchema: {
       type: "object",
       properties: {

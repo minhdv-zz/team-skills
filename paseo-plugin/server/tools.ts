@@ -21,7 +21,7 @@ const contribute = defineAgentTool({
   name: "team_skills_contribute",
   title: "Đóng góp skill hoặc addon lên Team Skills",
   description:
-    "Contribute a local Claude skill or Blender addon to the shared team repositories by opening a GitHub Pull Request that the owner reviews. " +
+    "Contribute a local Claude skill or Blender addon to the shared team repositories by opening a GitHub Pull Request that the owner reviews. A skill sent from the owner's own GitHub account goes live at once, without a separate review. " +
     "Call with dry_run=true first and fix reported errors; ask the user to confirm publishing (and, for addons, that it is free and redistributable) " +
     "before calling with share_confirmed=true. If the user is not signed in to GitHub, the GitHub sign-in page opens and a code is returned: " +
     "tell the user to enter it, then call again.",

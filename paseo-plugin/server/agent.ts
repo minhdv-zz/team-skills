@@ -6,11 +6,12 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, st
 import { homedir, tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { addonRoots, teamAuthor, teamNames } from "./handlers";
-import { gitSession } from "./review";
+import { gitSession, OWNER, reviewPr } from "./review";
 import { pathKey, toSlash } from "./platform";
-import { contentFiles, diffFiles, recordSent, sharedSkills, stateOf, type SkillDiff, type SkillState } from "./versions";
+import { contentFiles, contentHash, diffFiles, recordSent, sharedSkills, stateOf, type SkillDiff, type SkillState } from "./versions";
 import {
   NAME_RE,
+  api,
   checkContribution,
   currentLogin,
   ensureSession,
@@ -22,7 +23,9 @@ import {
   pendingLogin,
   skillDirs,
   submitContribution,
+  type Issue,
   type Kind,
+  type SubmitResult,
 } from "./contribute";
 
 export interface ContributeInput {
@@ -135,6 +138,28 @@ export async function localItems(): Promise<LocalItem[]> {
   return out;
 }
 
+type GitHubSession = Parameters<typeof api>[0];
+
+/** What scripts/validate.py would reject on GitHub. */
+const majorIssues = (issues: Issue[]) => issues.filter((i) => i.level === "warning" && !i.minor).map((i) => i.message);
+
+const isOwnerLogin = (login: string | null | undefined) => String(login ?? "").toLowerCase() === OWNER;
+
+/** Merge the owner's own Pull Request right away: they would only be approving their own work. Returns "" or why it stays open. */
+async function publishOwn(r: SubmitResult, s: GitHubSession): Promise<string> {
+  let why: string;
+  try {
+    const m = await reviewPr(r.repo, r.number, "merge", false);
+    if (m.ok) return "";
+    why = m.error ?? "Cần đăng nhập GitHub để duyệt.";
+  } catch (e) {
+    why = e instanceof Error ? e.message : String(e);
+  }
+  // The answer may have been lost on the way although GitHub did merge.
+  const pr = await api(s, "GET", `/repos/${r.repo}/pulls/${r.number}`).catch(() => null);
+  return pr?.json?.merged === true ? "" : why;
+}
+
 const STATE_NOTE: Record<SkillState, string> = {
   same: "",
   behind: ", kho có bản mới hơn",
@@ -165,6 +190,15 @@ export async function runListLocal(): Promise<Reply> {
 }
 
 export async function runContribute(input: ContributeInput): Promise<Reply> {
+  const temps: string[] = [];
+  try {
+    return await contributeOnce(input, temps);
+  } finally {
+    for (const t of temps) rmSync(t, { recursive: true, force: true });
+  }
+}
+
+async function contributeOnce(input: ContributeInput, temps: string[]): Promise<Reply> {
   const kind = input.kind;
   if (kind !== "skill" && kind !== "addon") return reply("kind phải là 'skill' hoặc 'addon'.", true);
 
@@ -214,7 +248,16 @@ export async function runContribute(input: ContributeInput): Promise<Reply> {
     if (state === "unknown") caution = "LƯU Ý: không rõ bản nào mới hơn. Hãy cho người dùng xem danh sách file và hỏi họ có chắc bản này là bản mới không.\n";
   }
 
-  const checked = checkContribution(kind, name, src);
+  // An update keeps the name of whoever the skill is credited to in the shared list.
+  let from = src;
+  const credited = diff ? await teamAuthor(name) : "";
+  if (credited) {
+    const p = prepareSkill(src, name, credited, true);
+    from = p.src;
+    if (p.tmp) temps.push(p.tmp);
+  }
+
+  const checked = checkContribution(kind, name, from);
   const errors = checked.issues.filter((i) => i.level === "error");
   const warnings = checked.issues.filter((i) => i.level === "warning");
   const report =
@@ -239,7 +282,8 @@ export async function runContribute(input: ContributeInput): Promise<Reply> {
     );
   }
 
-  const login = await ensureSession(90_000);
+  const gitS = kind === "skill" ? await gitSession(false).catch(() => null) : null;
+  const login = gitS ? { session: gitS, message: "" } : await ensureSession(90_000);
   if (!login.session) return reply(login.message);
 
   try {
@@ -256,10 +300,20 @@ export async function runContribute(input: ContributeInput): Promise<Reply> {
       s: login.session,
     });
     if (kind === "skill") recordSent(src);
+    let outcome = "Chủ repo sẽ duyệt. Sau khi được gộp, danh sách trên trang web tự cập nhật trong vài phút.";
+    if (kind === "skill" && isOwnerLogin(login.session.login)) {
+      const held = majorIssues(checked.issues)[0] ?? (await publishOwn(r, login.session));
+      outcome = held
+        ? `Đây là tài khoản chủ kho nhưng chưa lên thẳng được: ${held} Pull Request vẫn mở, xem và duyệt ở tab Chờ duyệt trên trang web.`
+        : "Đây là tài khoản chủ kho nên đã lên thẳng kho chung, không cần duyệt. Trang web cập nhật sau 1-2 phút.";
+    }
+    if (checked.issues.some((i) => i.message.includes("có vẻ chứa"))) {
+      outcome += "\nQUAN TRỌNG: nội dung vừa gửi có vẻ chứa khóa hoặc mật khẩu và đã công khai trên GitHub. Hãy thu hồi khóa đó ngay, rồi đóng Pull Request.";
+    }
     return reply(
       `Đã gửi đóng góp từ tài khoản GitHub '${login.session.login}'.\nPull Request: ${r.prUrl}\n` +
         (diff ? `Thêm ${diff.added.length}, sửa ${diff.changed.length}, xóa khỏi kho ${diff.missing.length} file${diff.missing.length ? ": " + diff.missing.join(", ") : ""}.\n` : "") +
-        "Chủ repo sẽ duyệt. Sau khi được gộp, danh sách trên trang web tự cập nhật trong vài phút.",
+        outcome,
     );
   } catch (e) {
     return reply("Gửi không thành công: " + (e instanceof Error ? e.message : String(e)), true);
@@ -283,12 +337,30 @@ function patchFrontMatter(text: string, name: string, author: string, forceAutho
   const setLine = (key: string, value: string, onlyIfMissing: boolean) => {
     const i = lines.findIndex((l) => new RegExp("^" + key + "[ \t]*:").test(l));
     if (i >= 0) {
-      if (!onlyIfMissing || !lines[i].split(":").slice(1).join(":").trim()) lines[i] = `${key}: ${value}`;
+      if (!onlyIfMissing || !lines[i].split(":").slice(1).join(":").replace(/["'\s]/g, "")) lines[i] = `${key}: ${value}`;
     } else lines.push(`${key}: ${value}`);
   };
   setLine("name", name, false);
   if (author) setLine("author", JSON.stringify(author), !forceAuthor);
   return "---" + nl + lines.join(nl) + nl + "---" + text.slice(m[0].length);
+}
+
+/** The folder to send: the original, or a temporary copy (`tmp`, to be deleted) when its header needs patching. */
+function prepareSkill(src: string, name: string, author: string, forceAuthor: boolean): { src: string; tmp: string | null } {
+  const text = readFileSync(join(src, "SKILL.md"), "utf8");
+  const fixed = patchFrontMatter(text, name, author, forceAuthor);
+  if (fixed === text) return { src, tmp: null };
+  const tmp = mkdtempSync(join(tmpdir(), "team-contrib-"));
+  const dest = join(tmp, name);
+  try {
+    // Real files, never links: writing through a copied link would change the user's original.
+    cpSync(realpathSync(src), dest, { recursive: true, dereference: true });
+    writeFileSync(join(dest, "SKILL.md"), fixed);
+  } catch (e) {
+    rmSync(tmp, { recursive: true, force: true });
+    throw e;
+  }
+  return { src: dest, tmp };
 }
 
 export interface WebContributeInput {
@@ -298,6 +370,8 @@ export interface WebContributeInput {
   confirm?: boolean;
   /** Send a new version of a skill that is already in the shared list. */
   update?: boolean;
+  /** Returned by the check and sent back with `confirm`: exactly what the user was shown. */
+  seen?: { local?: string; tree?: string; direct?: boolean };
 }
 
 /** Check, and when confirmed submit, a skill/addon found by the local scan. The page never chooses arbitrary folders. */
@@ -341,32 +415,34 @@ async function webContributeOnce(input: WebContributeInput): Promise<Record<stri
     sharedAuthor = await teamAuthor(it.name);
   }
 
+  // The user agrees to what the dialog showed. If either side changed while it was open, it has to be shown again.
+  const local = it.kind === "skill" ? contentHash(contentFiles(it.path)) : "";
+  if (input.confirm && (diff || input.seen) && (input.seen?.local !== local || input.seen?.tree !== expectTree)) {
+    return { ok: false, error: "Skill này vừa thay đổi (trên máy hoặc trong kho chung) sau khi bạn mở hộp này. Đóng lại, tải lại trang rồi xem lại trước khi gửi." };
+  }
+
   let tmp: string | null = null;
   try {
     let src = it.path;
     // An update keeps the name of whoever the skill is credited to in the shared list.
     const author = sharedAuthor || String(input.author ?? "").trim().slice(0, 80);
-    if (it.kind === "skill") {
-      const text = readFileSync(join(src, "SKILL.md"), "utf8");
-      const fixed = patchFrontMatter(text, it.name, author, sharedAuthor !== "");
-      if (fixed !== text) {
-        tmp = mkdtempSync(join(tmpdir(), "team-contrib-"));
-        const dest = join(tmp, it.name);
-        cpSync(src, dest, { recursive: true });
-        writeFileSync(join(dest, "SKILL.md"), fixed);
-        src = dest;
-      }
-    }
+    if (it.kind === "skill") ({ src, tmp } = prepareSkill(src, it.name, author, sharedAuthor !== ""));
     const checked = checkContribution(it.kind, it.name, src);
     const errors = checked.issues.filter((i) => i.level === "error").map((i) => i.message);
-    const warnings = checked.issues.filter((i) => i.level === "warning").map((i) => i.message);
+    // What the automatic check would reject comes first: the page only shows the first few.
+    const major = majorIssues(checked.issues);
+    const warnings = [...major, ...checked.issues.filter((i) => i.level === "warning" && i.minor).map((i) => i.message)];
     const base = { ok: true, kind: it.kind, name: it.name, files: checked.files.length, author: checked.author, description: checked.description, errors, warnings, ...(diff ? { update: true, state: it.state, diff } : {}) };
 
-    if (!input.confirm) return { ...base, stage: "check" };
+    // Prefer the GitHub sign-in this machine already uses for git (no code to type); otherwise sign in with a code.
+    const gitS = await gitSession(false).catch(() => null);
+    if (!input.confirm) {
+      const direct = it.kind === "skill" && isOwnerLogin(gitS?.login ?? currentLogin());
+      const held = major.filter((m) => checked.author || !m.includes("thiếu 'author:'")); // the page asks for a missing name itself
+      return { ...base, stage: "check", direct: direct && held.length === 0, held: held[0] ?? "", owner: direct, seen: { local, tree: expectTree, direct: direct && held.length === 0 } };
+    }
     if (errors.length) return { ...base, ok: false, error: "Còn lỗi cần sửa trước khi gửi." };
 
-    // Prefer the GitHub sign-in this machine already uses for git (no code to type); otherwise sign in with a code.
-    const gitS = await gitSession(false);
     const login = gitS ? { session: gitS } : await ensureSession(1500);
     if (!login.session) return { ok: false, login: pendingLogin() };
     const r = await submitContribution({
@@ -382,7 +458,11 @@ async function webContributeOnce(input: WebContributeInput): Promise<Record<stri
       s: login.session,
     });
     if (it.kind === "skill") recordSent(it.path);
-    return { ...base, stage: "sent", prUrl: r.prUrl, as: login.session.login };
+    const sent = { ...base, stage: "sent", prUrl: r.prUrl, as: login.session.login };
+    // Only when the dialog said so, the account really is the owner's, and the automatic check would accept it.
+    if (it.kind !== "skill" || !input.seen?.direct || !isOwnerLogin(login.session.login)) return sent;
+    const held = major[0] ?? (await publishOwn(r, login.session));
+    return { ...sent, merged: !held, held };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   } finally {

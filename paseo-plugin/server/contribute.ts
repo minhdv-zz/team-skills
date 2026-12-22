@@ -100,6 +100,8 @@ export function findAddonSource(name: string, roots: string[]): string | null {
 export interface Issue {
   level: "error" | "warning";
   message: string;
+  /** Only advice: scripts/validate.py does not fail on it either. */
+  minor?: boolean;
 }
 
 interface FileEntry {
@@ -187,7 +189,7 @@ export interface Checked {
 export function checkContribution(kind: Kind, name: string, src: string): Checked {
   const issues: Issue[] = [];
   const err = (message: string) => issues.push({ level: "error", message });
-  const warn = (message: string) => issues.push({ level: "warning", message });
+  const warn = (message: string, minor = false) => issues.push({ level: "warning", message, minor });
 
   if (!NAME_RE.test(name)) err("Tên phải gồm 2-64 ký tự chữ, số, '-' hoặc '_'.");
   const files = walk(src);
@@ -202,8 +204,8 @@ export function checkContribution(kind: Kind, name: string, src: string): Checke
 
   if (kind === "skill") {
     const md = join(src, "SKILL.md");
-    if (!existsSync(md)) {
-      warn("Thiếu SKILL.md.");
+    if (!files.some((f) => f.rel === "SKILL.md")) {
+      warn("Thiếu SKILL.md (phải là file thật, viết hoa đúng tên).");
     } else {
       const fm = frontMatter(readFileSync(md, "utf8"));
       if (!fm) {
@@ -232,14 +234,21 @@ export function checkContribution(kind: Kind, name: string, src: string): Checke
     if (f.size > perFile) err(`${f.rel}: ${(f.size / 1e6).toFixed(1)} MB vượt giới hạn ${perFile / 1024 / 1024} MB.`);
     if (kind === "skill" && BAD_EXT_SKILL.has(ext)) warn(`${f.rel}: không nhận file chạy hoặc cài đặt trong skill.`);
     if (kind === "addon" && BINARY_EXT_ADDON.has(ext)) warn(`${f.rel}: file biên dịch, người duyệt sẽ kiểm tra nguồn gốc.`);
-    if (TEXT_EXT.has(ext) && f.size <= 2 * 1024 * 1024) {
+    if (kind === "skill" && ext === ".json" && f.size <= perFile) {
+      try {
+        JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(f.abs)));
+      } catch {
+        warn(`${f.rel}: file JSON sai cú pháp.`);
+      }
+    }
+    if (TEXT_EXT.has(ext) && f.size <= perFile) {
       const text = readFileSync(f.abs, "utf8");
       for (const [re, label] of SECRET_PATTERNS) {
         if (re.test(text)) warn(`${f.rel}: có vẻ chứa ${label}. Hãy xóa trước khi gửi.`);
       }
       // A drive path (D:/...) or a personal home folder (/home/name/..., /Users/name/...) only works on the author's machine.
       const abs = /\b[A-Za-z]:[\/](?!Windows\b|Program Files\b)[^\s"'`)\]]{3,}|(?<![\w.~-])\/(?:home|Users)\/[^\s"'`)\]\/]+\/[^\s"'`)\]]{2,}/.exec(text);
-      if (abs) warn(`${f.rel}: có đường dẫn riêng của máy bạn (ví dụ ${abs[0].slice(0, 60)}). Nên thay bằng đường dẫn chung hoặc để skill hỏi người dùng.`);
+      if (abs) warn(`${f.rel}: có đường dẫn riêng của máy bạn (ví dụ ${abs[0].slice(0, 60)}). Nên thay bằng đường dẫn chung hoặc để skill hỏi người dùng.`, true);
     }
   }
   return { files, issues, author, description };
@@ -438,6 +447,8 @@ async function pool<T>(items: T[], size: number, fn: (x: T) => Promise<void>): P
 }
 
 export interface SubmitResult {
+  repo: string;
+  number: number;
   prUrl: string;
   branch: string;
   direct: boolean;
@@ -563,5 +574,5 @@ export async function submitContribution(opts: {
     }),
     "Mở Pull Request",
   );
-  return { prUrl: String(pr.html_url), branch, direct: work === upstream };
+  return { repo: upstream, number: Number(pr.number), prUrl: String(pr.html_url), branch, direct: work === upstream };
 }
