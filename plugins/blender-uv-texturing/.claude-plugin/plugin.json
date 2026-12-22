@@ -1,0 +1,8 @@
+{
+  "name": "blender-uv-texturing",
+  "description": "UV unwrap, atlas-map, project textures, use alpha decals, bake maps/lightmaps, and prepare texture-driven Blender assets for glTF/GLB export. Use whenever the user provides texture packs, texture atl…",
+  "version": "1.0.0",
+  "author": {
+    "name": "Snow"
+  }
+}

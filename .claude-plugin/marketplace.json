@@ -5,6 +5,11 @@
   },
   "plugins": [
     {
+      "name": "blender-uv-texturing",
+      "source": "./plugins/blender-uv-texturing",
+      "description": "UV unwrap, atlas-map, project textures, use alpha decals, bake maps/lightmaps, and prepare texture-driven Blender assets for glTF/GLB export. Use whenever the user provides texture packs, texture atl…"
+    },
+    {
       "name": "copymau-hoidz",
       "source": "./plugins/copymau-hoidz",
       "description": "Copy colors between Blender models or selected parts, especially palette-texture models whose colors are controlled by UVs. Use for /copymau-hoidz, \"copy màu hoidz\", or copying wheel, rim, hub, and o"

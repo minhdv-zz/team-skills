@@ -81,5 +81,12 @@
     "needs": [],
     "author": "hoidz",
     "img": "img/setship_hoidz.jpg"
+  },
+  {
+    "name": "blender-uv-texturing",
+    "title": "/blender-uv-texturing",
+    "desc": "UV unwrap, atlas-map, project textures, use alpha decals, bake maps/lightmaps, and prepare texture-driven Blender assets for glTF/GLB export. Use whenever the user provides texture packs, texture atl…",
+    "needs": [],
+    "author": "Snow"
   }
 ]
