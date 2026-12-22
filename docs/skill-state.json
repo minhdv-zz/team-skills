@@ -1,0 +1,248 @@
+{
+  "skills": {
+    "blender-uv-texturing": {
+      "hash": "7f816e7bd6f6354c6fa3608b240fd5d3c06b0220",
+      "tree": "ecf39f6c6e9adc90d6fbc438d0d422c3df41dca6",
+      "files": {
+        "SKILL.md": "a3d74898e53443473e91726be47f185f12a2614c",
+        "evals/evals.json": "a9d9fb812e828d9fdec24611fb987efbdda36c6a",
+        "references/atlas_fill.py": "8895a941677fb0b6b5614968fe75741e6805c278",
+        "references/camera_fit.py": "b067c78a6c51bdf8216e15526f1af3c7e4c9bb32",
+        "references/concave_faces.py": "cc281b1b9d9c286735a45e95702277e63d05dac9",
+        "references/gravity_unfold_uv.py": "5a897000c7c35cbebdf69e13276f7d6acd540e2c",
+        "references/material-split.md": "4650d6fbe76908604dfcb2eca3cbab0b84050b84",
+        "references/orbit_stack_uv.py": "26801148ea77bb98e09865b00ada27dc97b5be40",
+        "references/rope_strip_uv.py": "72eed8e9e5dff5b8f33ac9ec724052a4dc49e070",
+        "references/tree_unfold_uv.py": "34f64d6eabf65c997eddac335143439575b7ab6e",
+        "references/uv-production.md": "97ecb8e07ce8872e17467bff0636ae6041551d6c",
+        "references/uv_qa.py": "cbf5cfd9da9b29876fe59b0984f27c4482802adc"
+      },
+      "past": []
+    },
+    "copymau-hoidz": {
+      "hash": "0a930eef71b3e32bc4644b51b62ab38dd58190a9",
+      "tree": "6c5c7dae686ebd272e77b2b5e706ce861d4eb8c9",
+      "files": {
+        "SKILL.md": "6fc131618931bcd1f8152deb6dac7a3daaaa56ad"
+      },
+      "past": []
+    },
+    "export_hoidz": {
+      "hash": "d764cb0b7f5cab901b73fb487a468875e5cbe968",
+      "tree": "99cd6cf1d18fb1c2f178968e16297f7b3248b510",
+      "files": {
+        "SKILL.md": "f87570f1d9195072a64861cc0634f742463f6115"
+      },
+      "past": [
+        "7bdd3899361dbf3a115c2313921556afd0b762b9"
+      ]
+    },
+    "game-ready-mesh": {
+      "hash": "e36c0d6d6e9f68ae8532b923d9404a0708aa3840",
+      "tree": "96d9a79fec0704b8acd74b9cd99e8e656f4c34c4",
+      "files": {
+        "SKILL.md": "dd539a80ab339b0e8d0e02ef3e9023f560fae27a"
+      },
+      "past": [
+        "08519affa02632d3de02a4ec0fb992cff22d7d68"
+      ]
+    },
+    "gm3d-tudn": {
+      "hash": "b6585addb3bc63cf381548d4c1ab0fd3542f466f",
+      "tree": "84f7bc7120d8f3d19d0d0583519e8e3ccd950350",
+      "files": {
+        "SKILL.md": "65b166db447c8097ae6043f014df1d29453ea10b"
+      },
+      "past": []
+    },
+    "lamtexture_hoidz": {
+      "hash": "5c4806f3d537df86f76948971a6facd8bd40fb10",
+      "tree": "4709b3c122edbe191807a6824202f208c034f7f1",
+      "files": {
+        "SKILL.md": "e8e0c9a0c724e5830e1a05143cc91407e3985778",
+        "references/commands-cheatsheet.md": "d423238a7cfe11eeffdbffe8ac8d8bf51a2cda2e",
+        "references/material-layers-and-effects.md": "ad360bca35347ad98aa1baa193227a8e35dca844",
+        "references/miniport-case-study.md": "3a2c68fd70d575d961aa7552a9ef7bcd92549840",
+        "references/qa-and-troubleshooting.md": "dcc09b9c3db0d2596ca631abb90eed5501ae617d",
+        "references/region-split-workflow.md": "9d0c0842e7b47558c17b38680d85a38997679f88",
+        "references/ship201-case-study.md": "beb9dab89433c86f226b7bb963c842cc81ae6958",
+        "references/ship202-case-study.md": "627a966cfb8d5b01ae8b39482b262e935ae5c54b",
+        "references/stylized-recipe.md": "81293dc6b2c67465767802a7eca46a953c5500a6",
+        "references/substance-to-texturecraft.md": "90d7a08cf9f06f52d955e166153b9869a968a5f5",
+        "references/tower-gate-case-study.md": "4767f8602406e538c09ac216c6b18715aa8d8fc8",
+        "scripts/blender_find_parts.py": "db9a5afea95916a477a7ccfea8cea17812c5ba7e",
+        "scripts/blender_island_dump.py": "a2d805fca19071838646c4b7e80de32d0cb8e399",
+        "scripts/blender_island_values.py": "4fc92af509d397bc7700281161d991afc9b3d6bd",
+        "scripts/blender_light_spill.py": "1f47ada2347bebcda6d65bd39904ab29ad2617b8",
+        "scripts/blender_split_export.py": "e93b0a3525b42d8a52d0201f9f48fa812fcbac74",
+        "scripts/make_color_batch.py": "c08e93ee931bb164aa31e9a8ed6e4ed8b86516ed",
+        "scripts/miniport/atlas.py": "b435c0855ae72e0b85e2d51a1d47f6091393152f",
+        "scripts/miniport/build4.py": "12ae1c2d7713aec82ff19cb89db1b4023b88e4aa",
+        "scripts/miniport/glowdepth.py": "4cbabdf52c8f7a4cd3f0dc5aab934cf3917a212b",
+        "scripts/miniport/glowras.py": "ab97d5e0e1604e6d88043f8221b6166babd1feb9",
+        "scripts/miniport/paint.py": "e34cd10badd160d841b89f97efcac9135098c30a",
+        "scripts/miniport/palette.py": "51bdff5dadca192335efffc6c9234c125ecdedd8",
+        "scripts/miniport/sd.py": "55ea05703a98853ebfc7baebb4700e25f6c39f44",
+        "scripts/miniport/split_blender.py": "be1e4d6785ba61fd46496bb153e668193c4ac496",
+        "scripts/miniport/tc.py": "25d18a5b7311da2d1cd8c5ca2dce247163961406",
+        "scripts/raster_uv_values.py": "1e992e3cb0781f13eb7a244797cb62b21475d288",
+        "scripts/setup/README.md": "726268c0fa4666576bf2970f97100f8ce2bc4239",
+        "scripts/setup/connect.sh": "76f4006c081905b28a6299703e1f12947644e84a",
+        "scripts/setup/launch.sh": "801613de548145b6e8fcf2c981d6f47b412e2fdc",
+        "scripts/setup/mcp.sh": "e460e83818f95216afd978f7f2531879ae28770a",
+        "scripts/ship/README.md": "85c6848025acfa0e3764e1264b3c8a975adb9140",
+        "scripts/ship/build_clean_atlas_example.py": "d5a156bd448ef80bc95faa987ce737998fc0d616",
+        "scripts/ship/composite_class_atlas.py": "f05f4ce0cfc1b836881cba41d99cdc88aa7b2940",
+        "scripts/ship/fill_piece_from_neighbour.py": "4fb755d24eff1f8c05ae33888afe6ff1a38ea338",
+        "scripts/ship/fill_piece_with_swatch.py": "66b86f856118c4ac07db2a7426530175f7938124",
+        "scripts/ship/groove_equalize_example.py": "15554f47b7d72b48e1e601bd92ad3fa562314354",
+        "scripts/ship/groove_joints_staggered_example.py": "629a397a760737394a7bce8ae7964ce411eae5ee",
+        "scripts/ship/groove_profile_transfer.py": "5dd5a609f30d4f4f00db4714870fbba56c782c08",
+        "scripts/ship/move_minority_to_dominant.py": "ce5a7c1c5708944525929f6f97ef827b17824cf0",
+        "scripts/ship/move_pieces_to_part.py": "df9ffee6c135b3e7ed2a0d13de77198df571daaf",
+        "scripts/ship/piece_extend_patch_example.py": "6013359db766f48b40394e22f90fc013208a6220",
+        "scripts/ship/piece_means_measure.py": "1f8bb5eeb5db7f6e0f7eec9f6b33c52e43350087",
+        "scripts/ship/piece_means_sync.py": "38c0031fbc31ac9d9072b8e1e9f8582d14b4c2cb",
+        "scripts/ship/rope_swatch_example.py": "9456415915b3a13b04a736cb31a49d54c5bdb65e",
+        "scripts/ship/smooth_wood_pieces_example.py": "00d3661f88296340e291eb1b9b500e6ea0b7b2e1",
+        "scripts/ship/stern_platform_example.py": "3e48c83bd4a699c17256805b1364b046673d6ee6",
+        "scripts/ship/strip_edge_clean_example.py": "4e491ce6b68b34678d64331108da741310686f25",
+        "scripts/ship/swap_class_swatches_example.py": "e468d4a2861786b9ea31a1218fe213a8dff486c7",
+        "scripts/ship/uv_density_check.py": "0476b0318f748d6e334d4327b7dd6af149679057",
+        "scripts/ship/uv_island_purity.py": "364702475d26d9ce2786019c990c4c37b829f44e",
+        "scripts/ship/uv_layout_classes.py": "bd0a2b673b9e61a850b832db3846fe49a6b596aa",
+        "scripts/ship/uv_mixed_islands.py": "3ab80fc904c4dd82ab2a8faa70e34f7f5b379b7a",
+        "scripts/ship/uv_piece_check.py": "4cade41352c7213ae28e3de9e583b767fc128274",
+        "scripts/ship/uv_piece_labels.py": "c4522aeefa5c68c0b5de0bd2cb5417b480f83881",
+        "scripts/ship/uv_position_map.py": "45598aae2b084e0ae5c00ca0b9218467c779cf83",
+        "scripts/ship/uvprobe.py": "54bd97030c0edfcb2a5d15b6abafdc22d55cc400",
+        "scripts/ship/wood_grain_example.py": "11a104e0ec5e39b1d862125850871500af6aaa44",
+        "scripts/ship/wood_smooth_example.py": "bff6160dddc0b9f7a74ce9abfa5c756f0e7cccc9",
+        "scripts/ship202/atlas_planks_example.py": "362a3a9cd8f42ffe102fde6f67ed5d287a7aa280",
+        "scripts/ship202/classify_islands_example.py": "4c48ab5d20dc22e14e520e1a50025df455dcbdaf",
+        "scripts/ship202/islands_world_dump.py": "27e2ce1b860f01d43eef0c3ed016e7325a47e03e",
+        "scripts/ship202/posmap_all.py": "6ef6462ea0c47db5477c470ea49efc6055a2a560",
+        "scripts/ship202/split_by_class.py": "48a146de7007788e48a24956c9c8e10ef48a1046",
+        "scripts/ship202/zbins_tone_by_height.py": "7720a3158be64522ebf05928e21eee21504b3f4d",
+        "scripts/tc_control.py": "78b4f015caa61eb40436efab8ccee030c0bb435a",
+        "scripts/tc_live.py": "e41d9b525884c94004f0bd60b6ae29f84885933b",
+        "scripts/tc_measure_lib.py": "ca1bd6dc23b6ae0051da582a75c154587229777d",
+        "scripts/tower/brick_tile.py": "ffe9b3dbf0d54169bbe91a88c5bc80165d23723d",
+        "scripts/tower/export_measure.sh": "54f4c1add52dcf5e7fd959e96e4c8e93ddfe5b99",
+        "scripts/tower/glow_depth.py": "4ed391471d655b9909265312c7bcfbd143ca2138",
+        "scripts/tower/list_islands.py": "ca7f9b4b9030055aa6ae8ce468d13e9b4d9627b0",
+        "scripts/tower/move_parts.py": "2c1b8fe8a6f752f25552962b3d2f1f3d085d8673",
+        "scripts/tower/region_compare.py": "4b79cd33ba4573eec6718f2b37f2a790bd7fecce",
+        "scripts/tower/tone_map.py": "a7dc006db4014e6d376851593052193235656f9a"
+      },
+      "past": []
+    },
+    "model-routing-dang": {
+      "hash": "ab95d8d66d8019f204f515c45b2cd85d9970a68a",
+      "tree": "a69577859eb5a3d4690d9b5fcaf0cfcffa717cc7",
+      "files": {
+        "SKILL.md": "619f55a6e3aee01d2b5a66e6d5c01940ab382a35"
+      },
+      "past": []
+    },
+    "setship_hoidz": {
+      "hash": "e1410c2272a3507a2a78339d43f817bd1c506fe1",
+      "tree": "bbf03f3383b51b25ee8f3d2911e51fd503fc8134",
+      "files": {
+        "SKILL.md": "92d1ca471f1e1de254c310cab646d93b97dfa105"
+      },
+      "past": []
+    },
+    "tb-hoidz": {
+      "hash": "f9b58d433db867ca1291c1bd498b2402032b903f",
+      "tree": "62d5423720c4761ab48ac306e3658e7804f8bfe8",
+      "files": {
+        "SKILL.md": "6e498cea518491ac107633714626b565ca5eb1c6"
+      },
+      "past": []
+    },
+    "texturecraft-3d-texturing": {
+      "hash": "15f98306f65a83ab845e2e406b0655ab99d49c85",
+      "tree": "bae7ecc85aca6c8b4650fb8c90c0dc788432a910",
+      "files": {
+        "SKILL.md": "8856683b5039d3982ad3ae63e1a91feaf3ce159c",
+        "references/coconut-post-case-study.md": "f856e4732553775ddce3712ec7355def1488a2dd",
+        "references/commands-cheatsheet.md": "d423238a7cfe11eeffdbffe8ac8d8bf51a2cda2e",
+        "references/material-layers-and-effects.md": "ad360bca35347ad98aa1baa193227a8e35dca844",
+        "references/miniport-case-study.md": "3a2c68fd70d575d961aa7552a9ef7bcd92549840",
+        "references/qa-and-troubleshooting.md": "dcc09b9c3db0d2596ca631abb90eed5501ae617d",
+        "references/region-split-workflow.md": "9d0c0842e7b47558c17b38680d85a38997679f88",
+        "references/session-review-procedure.md": "f6c99bb0d6cef7949234ef1498b027c2a2969b00",
+        "references/stylized-recipe.md": "81293dc6b2c67465767802a7eca46a953c5500a6",
+        "references/substance-to-texturecraft.md": "90d7a08cf9f06f52d955e166153b9869a968a5f5",
+        "references/tower-gate-case-study.md": "4767f8602406e538c09ac216c6b18715aa8d8fc8",
+        "scripts/blender_find_parts.py": "db9a5afea95916a477a7ccfea8cea17812c5ba7e",
+        "scripts/blender_island_dump.py": "a2d805fca19071838646c4b7e80de32d0cb8e399",
+        "scripts/blender_island_values.py": "4fc92af509d397bc7700281161d991afc9b3d6bd",
+        "scripts/blender_light_spill.py": "1f47ada2347bebcda6d65bd39904ab29ad2617b8",
+        "scripts/blender_split_export.py": "e93b0a3525b42d8a52d0201f9f48fa812fcbac74",
+        "scripts/coconut/README.md": "2c22e40613907eee6d960caf8b3760ed60606925",
+        "scripts/coconut/colorstats.py": "f3e666224983e8507e20a1229567cd959b026f02",
+        "scripts/coconut/darkstats.py": "a18b97eb48f145de7d8447388f006cdd25376570",
+        "scripts/coconut/edgemeas2.py": "a71a343ca333361f8545bc3012f7960f0f57c363",
+        "scripts/coconut/fbx3d.py": "02fb2aa721d16110a189b71e9d6fb85016208a6c",
+        "scripts/coconut/grade_atlas_v14.py": "349291bee7547762cf26865a5e65e3a1a880a1cd",
+        "scripts/coconut/grade_v14_params.json": "d7d59b15da457ac3d90d637da0658c1ba03f7e24",
+        "scripts/coconut/grid.py": "6e22eeda3bc41c6497a81e646199e3a30b8e904e",
+        "scripts/coconut/leafmeas.py": "eaabb61f2801aadd93aec2e691d6f21a9837bfef",
+        "scripts/coconut/measure.py": "ed135347bfdf627a38327a293a3195160fbe7be6",
+        "scripts/coconut/paint_atlas.py": "f215ca01e5baea01c024d9850fb27f519c3be76f",
+        "scripts/coconut/paint_atlas_v11.py": "63b5fa05a2b3968813dcec70da3806a727311a29",
+        "scripts/coconut/paint_atlas_v12.py": "7d156f38ed33a3e32080e749921d42275a0a41e8",
+        "scripts/coconut/paint_atlas_v13.py": "6915022c14abf1c57370031a288e2c6ea7b56439",
+        "scripts/coconut/regions.json": "e577a47c13df34376e500bf2f782a5b5d6f81600",
+        "scripts/coconut/s2_base.py": "7fa0dbac1bde99eeab87e38269e8c57a0914f8a6",
+        "scripts/coconut/s7_all.py": "bd85074e04ce3cd8b60073369ea868ba872e3cc5",
+        "scripts/coconut/sd2.py": "d66949525965e5c065cbe5d02a44860096c6e5cc",
+        "scripts/coconut/sdlib.py": "da09a2757b17bc4ef4d06a94c6d88cae44fc5120",
+        "scripts/coconut/shot.py": "685ba22dd4d739cae42be7ac2969f861c33ea347",
+        "scripts/coconut/wallnoise_darkstats.py": "3f643338c62c250430f62a3366daef304cda971a",
+        "scripts/make_color_batch.py": "c08e93ee931bb164aa31e9a8ed6e4ed8b86516ed",
+        "scripts/miniport/atlas.py": "b435c0855ae72e0b85e2d51a1d47f6091393152f",
+        "scripts/miniport/build4.py": "12ae1c2d7713aec82ff19cb89db1b4023b88e4aa",
+        "scripts/miniport/glowdepth.py": "4cbabdf52c8f7a4cd3f0dc5aab934cf3917a212b",
+        "scripts/miniport/glowras.py": "ab97d5e0e1604e6d88043f8221b6166babd1feb9",
+        "scripts/miniport/paint.py": "e34cd10badd160d841b89f97efcac9135098c30a",
+        "scripts/miniport/palette.py": "51bdff5dadca192335efffc6c9234c125ecdedd8",
+        "scripts/miniport/sd.py": "55ea05703a98853ebfc7baebb4700e25f6c39f44",
+        "scripts/miniport/split_blender.py": "be1e4d6785ba61fd46496bb153e668193c4ac496",
+        "scripts/miniport/tc.py": "25d18a5b7311da2d1cd8c5ca2dce247163961406",
+        "scripts/raster_uv_values.py": "1e992e3cb0781f13eb7a244797cb62b21475d288",
+        "scripts/setup/README.md": "004243db600e4f7c9db045d70cdd989dc421ead0",
+        "scripts/setup/connect.sh": "3b943a7dfe4d9e147017d585c5b1b9000f1d548f",
+        "scripts/setup/launch.sh": "b07d4747b8db9fe7cfc4625757c72077334333be",
+        "scripts/setup/mcp.sh": "e460e83818f95216afd978f7f2531879ae28770a",
+        "scripts/setup/mcp2.sh": "ed4c8dd8810f658fdf0ac0f1b6b9abbaaf022842",
+        "scripts/ship/fbx_part_uvsets.py": "94b56741caaf292bbe22934793e3b73b9ae7b48f",
+        "scripts/ship/list_objects.py": "cbe65c06314bfde30485161caed868a33978a303",
+        "scripts/ship/match_faces.py": "5bd2c79c4fd55b8a6f2a5c07ab97c37817b255a3",
+        "scripts/ship/rename_parts_from_map.py": "4b764c9ce38c35998762aebfa2efa76ffb2e6a87",
+        "scripts/ship/resplit_keepnormals.py": "284c6088df31e4b885054fadc47945a8ae376b9d",
+        "scripts/ship/resplit_merged.py": "2b61504cd112da11a885c724a881f5fa85503fb1",
+        "scripts/ship/resplit_pos.py": "d7ba4ecf05a65b72fa1c11d33d9cf3a034c8942b",
+        "scripts/ship/resplit_uv.py": "722c378eea82795d7faa806d3192558d17b74f8d",
+        "scripts/ship/rivet_dabs_from_screenshot.py": "4551c1d07228f2663015197c02c52830a5620dfc",
+        "scripts/ship/rivets_uv.py": "24546b94e65ec355ffd21bac7f94b46495ab584b",
+        "scripts/ship/split_by_region.py": "0edb8f98a9836eba056e89444a3822ca5a63abe6",
+        "scripts/ship/transfer_uv_image.py": "14f440d0cc82f6d81dbe37bfd654a406d063a603",
+        "scripts/ship/verify_split.py": "69d38d7bb65330626feaeb0ba7ca58e54612ebb6",
+        "scripts/tc_control.py": "78b4f015caa61eb40436efab8ccee030c0bb435a",
+        "scripts/tc_live.py": "817808ea7e2c7b7ab7567ab16c292adec31c7a2e",
+        "scripts/tc_measure_lib.py": "ca1bd6dc23b6ae0051da582a75c154587229777d",
+        "scripts/tower/brick_tile.py": "ffe9b3dbf0d54169bbe91a88c5bc80165d23723d",
+        "scripts/tower/export_measure.sh": "ab1440049d76238c7ee1203544f179b629992f52",
+        "scripts/tower/glow_depth.py": "4ed391471d655b9909265312c7bcfbd143ca2138",
+        "scripts/tower/list_islands.py": "ca7f9b4b9030055aa6ae8ce468d13e9b4d9627b0",
+        "scripts/tower/move_parts.py": "2c1b8fe8a6f752f25552962b3d2f1f3d085d8673",
+        "scripts/tower/region_compare.py": "4b79cd33ba4573eec6718f2b37f2a790bd7fecce",
+        "scripts/tower/tone_map.py": "a7dc006db4014e6d376851593052193235656f9a"
+      },
+      "past": []
+    }
+  }
+}

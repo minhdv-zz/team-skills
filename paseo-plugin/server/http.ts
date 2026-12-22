@@ -9,6 +9,7 @@ import {
   listSkills,
   missingAddons,
   missingSkills,
+  skillDiff,
   TARGETS,
   uninstallAddons,
   uninstallSkills,
@@ -23,7 +24,7 @@ import { localItems, runContribute, runListLocal, runLogout, webContribute, type
 
 export const PORT = 47653;
 /** Capabilities of this plugin build. The web page checks them to detect an outdated plugin on a machine. */
-const FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex"];
+const FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex", "skill-state"];
 const ALLOWED_ORIGINS = new Set(["https://minhdv-zz.github.io"]);
 const ALLOWED_HOSTS = new Set(["127.0.0.1:" + PORT, "localhost:" + PORT]);
 
@@ -133,6 +134,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, { ok: true, plugin: "team-skills", features: FEATURES, startedAt: STARTED_AT, owner: await isOwner(), skills, blender });
   }
 
+  if (req.method === "POST" && path === "/skill-diff") {
+    if (!origin) return send(res, 403, { error: "Origin required" });
+    const body = await readJson(req);
+    return send(res, 200, { ok: true, ...(await skillDiff(String(body.name), body.target as Target)) });
+  }
+
   if (req.method === "POST" && path === "/uninstall") {
     if (!origin) return send(res, 403, { error: "Origin required" });
     const body = await readJson(req);
@@ -207,17 +214,18 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (!TARGETS.includes(target)) return send(res, 400, { error: "Invalid target" });
 
     let names: string[];
+    let kept: string[] = [];
     if (Array.isArray(body.names)) {
       names = body.names.map((n) => String(n));
     } else if (body.mode === "missing") {
       names = await missingSkills(target);
     } else if (body.mode === "all") {
-      names = await allSkillNames();
+      ({ names, kept } = await allSkillNames(target));
     } else {
       return send(res, 400, { error: "Provide names or mode" });
     }
-    const paths = await installSkills(names, target);
-    return send(res, 200, { ok: true, installed: names, paths });
+    const { paths, backups } = await installSkills(names, target);
+    return send(res, 200, { ok: true, installed: names, paths, backups: backups.map(toSlash), kept });
   }
 
   return send(res, 404, { error: "Not found" });

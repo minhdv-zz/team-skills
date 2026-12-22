@@ -31,7 +31,8 @@ const contribute = defineAgentTool({
     path: z.string().optional().describe("Absolute folder path, for skills kept in a project's .claude/skills"),
     dry_run: z.boolean().optional(),
     share_confirmed: z.boolean().optional(),
-    replace_existing: z.boolean().optional(),
+    replace_existing: z.boolean().optional().describe("Send an update of an item that is already shared, after the user saw the list of changes"),
+    overwrite_confirmed: z.boolean().optional().describe("Only after the user was told the shared copy may be newer and still wants to replace it"),
   }),
   async execute(input) {
     return runContribute(input);

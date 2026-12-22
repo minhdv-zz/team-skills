@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,6 +6,7 @@ import type { RpcInput } from "@getpaseo/plugin";
 import { installSkillRpc } from "../shared/rpc";
 import { extraDirs } from "./contribute";
 import { addonsDir, blenderVersions, extensionIds, zipExtract, zipList } from "./platform";
+import { contentFiles, contentHash, diffFiles, folderKey, forget, recordBackup, recordInstalled, sharedSkills, stateOf, type SkillDiff, type SkillState } from "./versions";
 
 const SITE = "https://minhdv-zz.github.io/team-skills";
 const SKILLS_ZIP = "https://codeload.github.com/minhdv-zz/team-skills/zip/refs/heads/main";
@@ -23,6 +24,7 @@ interface SkillEntry {
   title: string;
   desc: string;
   needs?: string[];
+  author?: string;
   /** Optional: copied from SKILL.md `version:` by scripts/sync.py. */
   version?: string;
 }
@@ -77,7 +79,7 @@ async function fetchRepo(url: string, tmp: string): Promise<string> {
 // ---------------------------------------------------------------- skills
 
 export async function listSkills() {
-  const list = await fetchJson<SkillEntry[]>("skills.json");
+  const [list, shared] = await Promise.all([fetchJson<SkillEntry[]>("skills.json"), sharedSkills()]);
   return {
     skills: list.map((s) => ({
       name: s.name,
@@ -95,20 +97,48 @@ export async function listSkills() {
         "claude-api": installedVersion(join(skillsDir("claude-api"), s.name)),
         codex: installedVersion(join(skillsDir("codex"), s.name)),
       },
+      state: Object.fromEntries(
+        TARGETS.map((t) => [t, stateOf(join(skillsDir(t), s.name), s.name, shared)]).filter(([, v]) => v),
+      ) as Partial<Record<Target, SkillState>>,
     })),
   };
+}
+
+/** What differs between an installed skill and the shared copy (for the page to show before it is replaced). */
+export async function skillDiff(name: string, target: Target): Promise<{ state: SkillState; diff: SkillDiff }> {
+  if (!TARGETS.includes(target)) throw new Error("Invalid target: " + String(target));
+  const shared = await sharedSkills();
+  const dir = join(skillsDir(target), name);
+  const state = stateOf(dir, name, shared); // undefined for any name that is not in the shared list
+  if (!shared || !state) throw new Error("Chưa so được với kho chung. Tải lại trang rồi thử lại.");
+  return { state, diff: diffFiles(contentFiles(dir), shared[name].files) };
+}
+
+const BACKUPS_KEPT = 5;
+
+/** Copy an installed skill to ~/.team-skills/backup before it is replaced. Throws when the copy fails, so nothing is lost. */
+function backupSkill(dest: string, name: string, target: Target): string {
+  const dir = join(homedir(), ".team-skills", "backup", target);
+  mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").replace(/\.(\d+)Z$/, "-$1");
+  const out = join(dir, `${name}@${stamp}`);
+  cpSync(realpathSync(dest), out, { recursive: true });
+  const old = readdirSync(dir).filter((n) => n.startsWith(name + "@")).sort().slice(0, -BACKUPS_KEPT);
+  for (const n of old) rmSync(join(dir, n), { recursive: true, force: true });
+  return out;
 }
 
 /**
  * Install the given skills into the target skills folder. Only names published in the
  * team list are accepted. The repository zip is downloaded once for the whole batch.
+ * A copy that differs from the new one is backed up first; the backups are returned.
  */
-export async function installSkills(names: string[], target: Target): Promise<string[]> {
+export async function installSkills(names: string[], target: Target): Promise<{ paths: string[]; backups: string[] }> {
   if (!TARGETS.includes(target)) throw new Error("Invalid target: " + String(target));
-  const list = await fetchJson<SkillEntry[]>("skills.json");
+  const [list, shared] = await Promise.all([fetchJson<SkillEntry[]>("skills.json"), sharedSkills()]);
   const allowed = new Set(list.map((s) => s.name));
   for (const n of names) if (!allowed.has(n)) throw new Error("Unknown skill: " + n);
-  if (names.length === 0) return [];
+  if (names.length === 0) return { paths: [], backups: [] };
 
   const tmp = mkdtempSync(join(tmpdir(), "team-skills-"));
   try {
@@ -116,23 +146,35 @@ export async function installSkills(names: string[], target: Target): Promise<st
     const destRoot = skillsDir(target);
     mkdirSync(destRoot, { recursive: true });
     const done: string[] = [];
+    const backups: string[] = [];
     for (const name of names) {
       const src = join(root, "plugins", name, "skills", name);
       if (!existsSync(src)) throw new Error("Skill folder not found in repository: " + name);
       const dest = join(destRoot, name);
+      if (existsSync(join(dest, "SKILL.md")) && contentHash(contentFiles(dest)) === contentHash(contentFiles(src))) {
+        recordInstalled(dest, shared?.[name]); // already this version: leave the folder alone
+        done.push(dest);
+        continue;
+      }
+      if (existsSync(dest)) {
+        const backup = backupSkill(dest, name, target);
+        backups.push(backup);
+        recordBackup(dest, backup);
+      }
       rmSync(dest, { recursive: true, force: true });
       cpSync(src, dest, { recursive: true });
+      recordInstalled(dest, shared?.[name]);
       done.push(dest);
     }
-    return done;
+    return { paths: done, backups };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
 
 export async function installSkill({ name, target }: RpcInput<typeof installSkillRpc>) {
-  const [path] = await installSkills([name], target);
-  return { path };
+  const { paths } = await installSkills([name], target);
+  return { path: paths[0] };
 }
 
 /** Names of skills in the team list that are not yet in the target folder. */
@@ -141,8 +183,16 @@ export async function missingSkills(target: Target): Promise<string[]> {
   return skills.filter((s) => !s.installed[target]).map((s) => s.name);
 }
 
-export async function allSkillNames(): Promise<string[]> {
-  return (await listSkills()).skills.map((s) => s.name);
+/** For "install all": every shared skill, except the ones whose installed copy holds (or may hold) changes the shared list does not have. */
+export async function allSkillNames(target: Target): Promise<{ names: string[]; kept: string[] }> {
+  const names: string[] = [];
+  const kept: string[] = [];
+  for (const s of (await listSkills()).skills) {
+    const st = s.state[target];
+    const safe = !s.installed[target] || st === "same" || st === "behind";
+    (safe ? names : kept).push(s.name);
+  }
+  return { names, kept };
 }
 
 // ---------------------------------------------------------------- talking to a running Blender
@@ -399,6 +449,11 @@ export async function teamNames(): Promise<{ skills: Set<string>; addons: Set<st
   return out;
 }
 
+/** Author shown for a skill in the team list ("" when unknown). */
+export async function teamAuthor(name: string): Promise<string> {
+  return (await fetchJson<SkillEntry[]>("skills.json")).find((s) => s.name === name)?.author ?? "";
+}
+
 // ---------------------------------------------------------------- uninstall
 
 /** Remove a folder, retrying on Windows file locks, and explain the usual causes in plain words. */
@@ -426,7 +481,10 @@ export async function uninstallSkills(names: string[], target: Target): Promise<
   for (const name of names) {
     const dest = join(skillsDir(target), name);
     if (existsSync(dest)) {
+      const key = folderKey(dest);
+      recordBackup(dest); // a copy the user kept elsewhere may come back
       removeFolder(dest);
+      forget(key);
       removed.push(dest);
     }
   }

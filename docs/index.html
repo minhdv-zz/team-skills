@@ -273,7 +273,7 @@
       <ol class="steps">
         <li>
           <b>Chọn skill hoặc addon trên máy bạn, bấm Đóng góp</b>
-          <div class="fine" style="margin:4px 0 8px;font-size:13.5px">Trang tự quét skill và addon Blender đang có trên máy. Cái nào đã có trong kho chung sẽ hiện <span class="chip ok">Đã đóng góp</span>.</div>
+          <div class="fine" style="margin:4px 0 8px;font-size:13.5px">Trang tự quét skill và addon Blender đang có trên máy. Cái nào đã có trong kho chung sẽ hiện <span class="chip ok">Đã đóng góp</span>. Skill đã đóng góp mà bạn sửa thêm sẽ có nút <b>Gửi bản mới</b>.</div>
           <div id="localList"></div>
           <details class="alt">
             <summary>Skill nằm trong thư mục dự án, không thấy trong danh sách?</summary>
@@ -460,7 +460,7 @@ function toggleStar(key){
 var STATE = null;      // from plugin /status (null = not connected)
 var BUSY = false;
 var TAB = 'skills';
-var NEEDED = ['install','uninstall','addons-live','review','pending','local-list','contribute-web','owner-remove','self-update'];
+var NEEDED = ['install','uninstall','addons-live','review','pending','local-list','contribute-web','owner-remove','self-update','skill-state'];
 function pluginOutdated(){ return !!STATE && NEEDED.some(function(f){ return (STATE.features || []).indexOf(f) < 0; }); }
 var UPDATING = false;
 function waitNew(old){
@@ -513,6 +513,7 @@ function publicPending(){
     if(a.every(function(x){ return x === null; })){ PEND_FAIL = true; return; }       // GitHub unreachable or rate limited: keep what we had
     PEND_FAIL = false;
     PENDING = [].concat.apply([], a.map(function(x){ return x || []; }));
+    PEND_AT = Date.now();
     updateBadge();
   });
 }
@@ -522,7 +523,7 @@ function loadPending(){
         .then(function(j){ return (j.ok && j.list) ? j.list : null; }).catch(function(){ return null; })
     : Promise.resolve(null);
   return viaPlugin.then(function(list){
-    if(list){ PEND_FAIL = false; PENDING = list; updateBadge(); return; }
+    if(list){ PEND_FAIL = false; PENDING = list; PEND_AT = Date.now(); updateBadge(); return; }
     return publicPending();
   });
 }
@@ -599,6 +600,9 @@ function doReview(i, action, allowOutside, skipAsk){
         if(j.outside) return askConfirm('Có file ngoài thư mục của nó', 'Đóng góp này sửa cả:\n' + j.outside.join('\n') + '\n\nVẫn gộp?', 'Vẫn gộp').then(function(y){ if(y) doReview(i, action, true); });
         if(!j.ok) throw new Error(j.error || 'Không thực hiện được.');
         PENDING = PENDING.filter(function(x){ return x !== p; });
+        var nm = (/\] (\S+) - /.exec(p.title) || [])[1];
+        if(nm){ if(j.done === 'merged') MERGED[nm] = Date.now(); delete SENT[nm]; }
+        LOCAL_ITEMS = null;   // rescan the machine next time the Contribute tab opens
         updateBadge(); renderReview();
         toast(j.done === 'merged' ? 'Đã duyệt và gộp. Web cập nhật danh sách sau 1-2 phút.' : 'Đã từ chối.', true);
       });
@@ -1245,7 +1249,10 @@ function setTab(t){
   if(t==='tripo'){ $('sub').textContent=''; $('perm').classList.remove('on'); tripoInit(); return; }
   if(!LOCAL_STARTED) setTimeout(startLocal, 0);
   if(t==='review'){ $('sub').textContent=''; loadReview(); return; }
-  if(t==='contrib'){ $('sub').innerHTML=''; updateContribLinks(); renderLocal(); loadLocal().then(function(){ if(TAB==='contrib') renderLocal(); }); return; }
+  if(t==='contrib'){ $('sub').innerHTML=''; updateContribLinks(); renderLocal();
+    loadLocal().then(function(){ if(TAB==='contrib') renderLocal(); });
+    if(STATE && Date.now() - PEND_AT > 60000) loadPending().then(function(){ if(TAB==='contrib') renderLocal(); });
+    return; }
   render();
 }
 var SKILL_TEMPLATE = '---\nname: NAME\ndescription: Mô tả ngắn skill làm gì và khi nào dùng\nauthor: Tên của bạn\n---\n\n# NAME\n\nHướng dẫn cho Claude: các bước, công cụ cần dùng, điều cần hỏi người dùng.\n';
@@ -1285,7 +1292,7 @@ function buildPrompt(kindArg, whatArg){
   L.push('');
   L.push('Bước 3 - hỏi tôi có đồng ý CÔNG KHAI nội dung này trong kho chung không' + (kind==='addon' ? ', và addon có miễn phí, giấy phép cho phép chia sẻ lại không' : '') + '. Chưa được tôi đồng ý rõ ràng thì TUYỆT ĐỐI không gửi.');
   L.push('');
-  L.push('Bước 4 - gửi: như bước 1 nhưng bỏ dry_run và thêm "share_confirmed":true. Nếu kết quả có mã đăng nhập GitHub (trình duyệt đã tự mở github.com/login/device): bảo tôi nhập mã đó rồi bấm Authorize, sau đó chạy lại đúng lệnh. Nếu tên đã có trong kho chung: hỏi tôi, muốn cập nhật thì thêm "replace_existing":true.');
+  L.push('Bước 4 - gửi: như bước 1 nhưng bỏ dry_run và thêm "share_confirmed":true. Nếu kết quả có mã đăng nhập GitHub (trình duyệt đã tự mở github.com/login/device): bảo tôi nhập mã đó rồi bấm Authorize, sau đó chạy lại đúng lệnh. Nếu kết quả bước 1 có phần "So với kho chung" (skill đã có trong kho): cho tôi xem danh sách thêm/sửa/xóa và mọi dòng LƯU Ý, hỏi tôi có muốn cập nhật không; tôi đồng ý thì thêm đúng các cờ mà kết quả yêu cầu ("replace_existing":true, có thể cả "overwrite_confirmed":true). Không tự thêm các cờ này khi tôi chưa đồng ý.');
   L.push('');
   L.push('Bước 5 - gửi tôi link Pull Request. Không tự đăng nhập GitHub, không xin token của tôi.');
   return L.join('\n');
@@ -1301,6 +1308,21 @@ function loadLocal(){
   }).catch(function(){ LOCAL_ITEMS = null; LOCAL_FAIL = 'err'; });
 }
 var SENT = {};
+var MERGED = {};   // name -> when it was approved here: the shared list needs a minute or two to catch up
+function isSyncing(x){ return x.state !== 'same' && Date.now() - (MERGED[x.name] || 0) < 5 * 60000; }
+var PEND_AT = 0;
+function canResend(x){ return !!x.shared && (x.state === 'ahead' || differs(x.state)); }   // shared skill whose local copy is not one the team already has
+// After a scan and a fresh list of open Pull Requests: forget what was sent from this page and is settled by now
+function settleSent(){
+  Object.keys(SENT).forEach(function(n){
+    var open = (PENDING || []).some(function(p){ return String(p.title).indexOf('] ' + n + ' - ') >= 0; });
+    if(!open && PENDING && PEND_AT > SENT[n] + 60000) delete SENT[n];
+  });
+  Object.keys(SENT).forEach(function(n){   // merged: every copy of it on this machine equals the shared one
+    var mine = (LOCAL_ITEMS || []).filter(function(x){ return x.name === n; });
+    if(mine.length && mine.every(function(x){ return x.state === 'same'; })) delete SENT[n];
+  });
+}
 function isPendingName(name){
   return !!SENT[name] || (PENDING || []).some(function(p){ return String(p.title).indexOf('] ' + name + ' - ') >= 0; });
 }
@@ -1322,21 +1344,28 @@ function renderLocal(){
 var LTAB = 'skill', LQ = '';
 function renderLocalRows(){
   if(!LOCAL_ITEMS || !$('lRows')) return;
+  settleSent();
   var tabs = [['skill','Skill'],['addon','Addon Blender']];
   $('lTabs').innerHTML = tabs.map(function(t){
     var all = LOCAL_ITEMS.filter(function(x){ return x.kind === t[0]; });
     var open = all.filter(function(x){ return !x.shared && !isPendingName(x.name); }).length;
-    return '<button class="tab' + (LTAB === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + ' <span style="opacity:.8;font-weight:400">' + all.length + (open ? ' &middot; ' + open + ' chưa đóng góp' : '') + '</span></button>';
+    var edited = all.filter(function(x){ return canResend(x) && !isPendingName(x.name); }).length;
+    return '<button class="tab' + (LTAB === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + ' <span style="opacity:.8;font-weight:400">' + all.length + (open ? ' &middot; ' + open + ' chưa đóng góp' : '') + (edited ? ' &middot; ' + edited + ' khác kho' : '') + '</span></button>';
   }).join('');
   var q = LQ.trim().toLowerCase();
   var items = LOCAL_ITEMS.filter(function(x){
     return x.kind === LTAB && (!q || (x.name + ' ' + (x.description || '')).toLowerCase().indexOf(q) >= 0);
   });
-  items.sort(function(x,y){ return (x.shared - y.shared) || x.name.localeCompare(y.name); });
+  items.sort(function(x,y){ return (x.shared - y.shared) || (canResend(y) - canResend(x)) || x.name.localeCompare(y.name); });
   $('lRows').innerHTML = items.length ? items.map(function(x){
     var idx = LOCAL_ITEMS.indexOf(x);
-    var act = x.shared ? '<span class="chip ok">Đã đóng góp</span>'
-      : isPendingName(x.name) ? '<span class="chip wait">Đang chờ duyệt</span>'
+    var act = x.state === 'same' ? '<span class="chip ok">Đã đóng góp</span>'
+      : isSyncing(x) ? '<span class="chip ok">Đã duyệt, đang đồng bộ</span>'
+      : isPendingName(x.name) ? '<span class="chip wait">' + (SENT[x.name] || !x.shared ? 'Đang chờ duyệt' : 'Đang có bản chờ duyệt') + '</span>'
+      : x.shared && x.state === 'ahead' ? '<button class="pri" data-i="' + idx + '">Gửi bản mới</button>'
+      : x.shared && differs(x.state) ? '<span class="chip wait" style="margin-right:8px">Khác bản trong kho</span><button data-i="' + idx + '">So sánh</button>'
+      : x.shared && x.state === 'behind' ? '<span class="chip wait">Kho có bản mới hơn</span>'
+      : x.shared ? '<span class="chip ok">Đã đóng góp</span>'
       : '<button class="pri" data-i="' + idx + '">Đóng góp</button>';
     return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)">'
       + '<div style="flex:1;min-width:0"><div style="font-weight:600">' + esc(x.name) + '</div>'
@@ -1359,17 +1388,28 @@ function ctClose(){ $('ct').classList.remove('on'); CT.item = null; }
 function ctShow(html){ $('ctBody').innerHTML = html; }
 function ctMsg(html, cls){ ctShow('<div class="' + (cls || 'warnbox') + '">' + html + '</div><div class="row"><button onclick="ctClose()">Đóng</button></div>'); }
 function ctPost(extra){
-  return fetch(LOCAL + '/contribute', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(Object.assign({path:CT.item.path}, extra))})
+  return fetch(LOCAL + '/contribute', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(Object.assign({path:CT.item.path, update:!!CT.item.shared}, extra))})
     .then(function(r){ if(r.status === 404) throw new Error('Plugin Paseo là bản cũ, chưa có chức năng này. Cập nhật: paseo plugin update team-skills --yes'); return r.json(); });
 }
 function ctStart(x){
   CT.item = x;
-  $('ctTitle').textContent = 'Đóng góp: ' + x.name;
+  $('ctTitle').textContent = (x.shared ? 'Gửi bản mới: ' : 'Đóng góp: ') + x.name;
   $('ct').classList.add('on');
   ctShow('<div class="fine">Đang kiểm tra...</div>');
   if(!STATE || (STATE.features || []).indexOf('contribute-web') < 0){ ctMsg('Plugin Paseo trên máy là bản cũ. Cập nhật: <code>paseo plugin update team-skills --yes</code> rồi tải lại trang.'); return; }
   ctPost({}).then(function(j){ if(!j.ok) throw new Error(j.error || 'Không kiểm tra được.'); ctRender(j); })
     .catch(function(e){ ctMsg(esc(e.message)); });
+}
+function ctDiff(j){
+  if(!j.diff) return '';
+  function part(label, list, color){
+    return list.length ? '<div style="margin-top:6px"><b style="color:' + color + '">' + label + ' (' + list.length + ')</b><br>' + list.map(esc).join('<br>') + '</div>' : '';
+  }
+  return (differs(j.state) ? '<div class="warnbox" style="margin-bottom:10px">' + (j.state === 'diverged'
+      ? '<b>Kho chung cũng đã có bản mới</b> kể từ bản bạn bắt đầu sửa. Gửi bản này sẽ bỏ phần mới đó.'
+      : '<b>Không rõ bản nào mới hơn.</b> Hãy xem danh sách file bên dưới. Chỉ gửi nếu bạn chắc bản trên máy là bản mới.') + '</div>' : '')
+    + '<div class="fine" style="font-size:13.5px;margin-bottom:10px;max-height:220px;overflow:auto;overflow-wrap:anywhere">So với bản trong kho:'
+    + part('Thêm', j.diff.added, 'var(--ok)') + part('Sửa', j.diff.changed, '#e3b341') + part('Xóa khỏi kho', j.diff.missing, '#ffb4ac') + '</div>';
 }
 function ctRender(j){
   var needAuthor = j.kind === 'skill' && !j.author;
@@ -1377,11 +1417,12 @@ function ctRender(j){
   var saved = ''; try{ saved = localStorage.getItem('tt_author') || ''; }catch(e){}
   var consent = j.kind === 'addon' ? 'Addon này miễn phí và được phép chia sẻ lại. Tôi đồng ý công khai cho cả team.' : 'Tôi đồng ý công khai skill này cho cả team dùng.';
   ctShow('<div class="meta" style="margin-bottom:10px">' + (j.kind === 'addon' ? 'Addon Blender' : 'Skill') + ' &middot; ' + j.files + ' file' + (j.author ? ' &middot; Tác giả: ' + esc(j.author) : '') + '</div>'
+    + ctDiff(j)
     + (errs.length ? '<div class="warnbox" style="margin-bottom:10px"><b>Cần sửa trước khi gửi:</b><br>' + errs.map(esc).join('<br>') + '</div>' : '')
     + (j.warnings.length ? '<div class="chip wait" style="display:block;border-radius:8px;padding:8px 12px;margin-bottom:10px;white-space:normal"><b>Lưu ý:</b><br>' + j.warnings.slice(0,5).map(esc).join('<br>') + '</div>' : '')
     + (needAuthor ? '<label style="display:block;margin-bottom:10px">Tên tác giả hiển thị (bắt buộc)<br><input id="ctAuthor" value="' + esc(saved) + '" placeholder="Tên của bạn" style="width:100%;margin-top:6px"></label>' : '')
     + (errs.length ? '' : '<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="ctOk" style="margin-top:4px"> <span>' + esc(consent) + '</span></label>')
-    + '<div class="fine">Gửi xong, chủ repo sẽ duyệt rồi mới hiện cho cả team.</div>'
+    + '<div class="fine">Gửi xong, chủ repo sẽ duyệt rồi mới ' + (j.diff ? 'thay bản trong kho' : 'hiện cho cả team') + '.</div>'
     + '<div class="row"><button onclick="ctClose()">Hủy</button>' + (errs.length ? '' : '<button class="pri" id="ctSend" disabled>Gửi để duyệt</button>') + '</div>');
   if(errs.length) return;
   function upd(){ $('ctSend').disabled = !($('ctOk').checked && (!needAuthor || $('ctAuthor').value.trim().length >= 2)); }
@@ -1409,7 +1450,7 @@ function ctSendNow(){
       return;
     }
     if(!j.ok){ ctMsg(esc(j.error || 'Không gửi được.') + (j.errors && j.errors.length ? '<br>' + j.errors.map(esc).join('<br>') : '')); return; }
-    SENT[x.name] = true; renderLocal();
+    SENT[x.name] = Date.now(); renderLocal();
     ctShow('<div class="msg-body">Đã gửi! Chủ repo sẽ duyệt, được gộp thì cả team thấy trên trang.</div>'
       + '<div class="row"><a class="btn" href="' + esc(j.prUrl) + '" target="_blank" rel="noopener noreferrer">Xem Pull Request</a><button class="pri" onclick="ctClose()">Xong</button></div>');
   }).catch(function(e){ ctMsg(esc(e.message)); }).finally(function(){ CT.sending = false; });
@@ -1488,8 +1529,17 @@ function cmpVer(a, b){
   for(var i = 0; i < Math.max(x.length, y.length); i++){ var d = (x[i] || 0) - (y[i] || 0); if(d) return d; }
   return 0;
 }
-// true when the team list has a newer version than the copy installed in the chosen folder (both must declare one)
+function hasState(){ return !!STATE && (STATE.features || []).indexOf('skill-state') >= 0; }
+// How the copy installed in the chosen folder compares with the shared one: same | behind | ahead | diverged | unknown ('' when it cannot be told)
+function stateOfSkill(s){
+  if(TAB !== 'skills' || !hasState()) return '';
+  for(var i = 0; i < STATE.skills.length; i++) if(STATE.skills[i].name === s.name) return (STATE.skills[i].state || {})[target()] || '';
+  return '';
+}
+function differs(st){ return st === 'diverged' || st === 'unknown'; }
+// true when the shared copy is newer than the one installed in the chosen folder (older plugins: both must declare a version)
 function updateOf(s){
+  if(hasState()) return stateOfSkill(s) === 'behind';
   if(!STATE || TAB !== 'skills' || !s.version) return false;
   for(var i = 0; i < STATE.skills.length; i++){
     if(STATE.skills[i].name !== s.name) continue;
@@ -1500,7 +1550,32 @@ function updateOf(s){
 }
 function updateOne(i){
   var s = ITEMS[TAB][i];
+  if(hasState()){ installOne(i); return; }   // an unedited earlier copy, and the plugin backs it up: nothing to ask
   askConfirm('Cập nhật "' + s.title + '" lên v' + s.version + '?', 'Bản đang cài sẽ bị thay bằng bản mới từ kho chung. Nếu bạn đã sửa riêng trên máy thì phần sửa sẽ mất.', 'Cập nhật').then(function(ok){ if(ok) installOne(i); });
+}
+function fileLines(label, list){
+  return list.length ? label + ' (' + list.length + '):\n' + list.slice(0, 8).map(function(f){ return '  • ' + f; }).join('\n') + (list.length > 8 ? '\n  … và ' + (list.length - 8) + ' file nữa' : '') : '';
+}
+// The installed copy was edited (or its origin is not known): show what replacing it would do, then let the user choose
+function compareOne(i){
+  var s = ITEMS[TAB][i];
+  post('/skill-diff', {name:s.name, target:target()}).then(function(j){
+    render();
+    var d = j.diff;
+    return askConfirm('"' + s.title + '" khác bản trong kho', [
+      j.state === 'diverged' ? 'Bạn đã sửa skill này trên máy, và kho chung cũng đã có bản mới.' : 'Không rõ bản nào mới hơn: chưa có ghi nhận bản trên máy bắt đầu từ bản nào của kho.',
+      'Nếu lấy bản trong kho về:',
+      fileLines('Thay bằng bản trong kho', d.changed), fileLines('Bỏ khỏi máy', d.added), fileLines('Thêm vào máy', d.missing),
+      'Bản đang có trên máy sẽ được sao lưu trước. Muốn giữ bản trên máy và gửi lên kho thì vào tab Đóng góp.'
+    ].filter(Boolean).join('\n\n'), 'Lấy bản trong kho').then(function(ok){ if(ok) installOne(i); });
+  }).catch(function(e){ toast('Lỗi: ' + e.message, false); render(); });
+}
+
+function stateChip(s){
+  if(updateOf(s)) return '<span class="chip wait">có bản mới' + (s.version ? ' v' + esc(s.version) : '') + '</span>';
+  var st = stateOfSkill(s);
+  return st === 'ahead' ? '<span class="chip" title="Bạn đã sửa skill này trên máy. Muốn chia sẻ thì gửi ở tab Đóng góp.">đã sửa trên máy</span>'
+    : differs(st) ? '<span class="chip wait">khác bản trong kho</span>' : '';
 }
 
 function render(){
@@ -1536,10 +1611,10 @@ function render(){
           : (STATE && inst && !canUninstall)
             ? '<button onclick="event.stopPropagation();needUpdate()">Cần cập nhật plugin</button>'
           : (STATE && inst)
-            ? (updateOf(s) ? '<button class="pri" '+(BUSY?'disabled':'')+' onclick="event.stopPropagation();updateOne('+i+')">Cập nhật</button> ' : '') + '<button class="danger" '+((BUSY||blocked)?'disabled':'')+' onclick="event.stopPropagation();uninstallOne('+i+')">Gỡ cài</button>'
+            ? (updateOf(s) ? '<button class="pri" '+(BUSY?'disabled':'')+' onclick="event.stopPropagation();updateOne('+i+')">Cập nhật</button> ' : differs(stateOfSkill(s)) ? '<button '+(BUSY?'disabled':'')+' onclick="event.stopPropagation();compareOne('+i+')">So sánh</button> ' : '') + '<button class="danger" '+((BUSY||blocked)?'disabled':'')+' onclick="event.stopPropagation();uninstallOne('+i+')">Gỡ cài</button>'
             : '<button class="pri" '+((BUSY||blocked)?'disabled':'')+' onclick="event.stopPropagation();installOne('+i+')">'+label+'</button>';
     return '<div class="card click" onclick="openDetail('+i+')">' + thumb
-      + '<h3>'+esc(s.title)+(inst?'<span class="badge">đã cài</span>':'')+(inst && updateOf(s) ? '<span class="chip wait">có bản mới v'+esc(s.version)+'</span>' : '')+'</h3>'
+      + '<h3>'+esc(s.title)+(inst?'<span class="badge">đã cài</span>':'')+(inst ? stateChip(s) : '')+'</h3>'
       + '<p class="d">'+esc(s.desc)+'</p>'
       + '<div class="foot"><span class="by">'+(s.author ? esc(s.author) : '')+'</span>' + ((TAB==='skills'||TAB==='addons') ? starBtn(s) : '') + act + '</div></div>';
   }).join('');
@@ -1582,7 +1657,7 @@ function req(extra){
 }
 function doneMsg(j){
   var n = j.installed.length;
-  if(TAB==='skills') return n+' skill đã cài. Mở lại ' + (target()==='codex' ? 'Codex' : 'Claude Code') + ' để nhận skill.';
+  if(TAB==='skills') return n+' skill đã cài. Mở lại ' + (target()==='codex' ? 'Codex' : 'Claude Code') + ' để nhận skill.' + ((j.backups||[]).length ? ' Bản cũ đã sao lưu ở ~/.team-skills/backup.' : '');
   if(j.via==='blender'){
     var on = (j.notes||[]).filter(function(x){return x.enabled}).length;
     var skipped = (j.notes||[]).filter(function(x){return !x.enabled});
@@ -1662,9 +1737,13 @@ function openDetail(i){
   }
   act.appendChild(b);
   if(isSk && STATE && inst && updateOf(s)){
-    var u = document.createElement('button'); u.className = 'pri'; u.textContent = 'Cập nhật lên v' + s.version; u.style.marginRight = '8px';
+    var u = document.createElement('button'); u.className = 'pri'; u.textContent = s.version ? 'Cập nhật lên v' + s.version : 'Cập nhật bản mới'; u.style.marginRight = '8px';
     u.onclick = function(){ closeDetail(); updateOne(i); };
     act.insertBefore(u, b);
+  } else if(isSk && STATE && inst && differs(stateOfSkill(s))){
+    var c = document.createElement('button'); c.textContent = 'So sánh với kho'; c.style.marginRight = '8px';
+    c.onclick = function(){ closeDetail(); compareOne(i); };
+    act.insertBefore(c, b);
   }
   var rm = $('dtRemove');
   rm.style.display = (STATE && STATE.owner && (STATE.features || []).indexOf('owner-remove') >= 0) ? '' : 'none';
@@ -1733,7 +1812,8 @@ function uninstallOne(i){
 function bulk(mode){
   var r = req({mode:mode});
   post(r[0], r[1]).then(function(j){
-    toast(j.installed.length ? doneMsg(j) : 'Không có mục nào cần cài.', true);
+    var kept = (j.kept || []).length ? ' Giữ nguyên ' + j.kept.length + ' skill đã sửa hoặc khác bản trong kho: ' + j.kept.join(', ') + '.' : '';
+    toast((j.installed.length ? doneMsg(j) : 'Không có mục nào cần cài.') + kept, true);
     return refresh();
   }).catch(function(e){ toast('Lỗi: ' + e.message, false); render(); });
 }
@@ -1811,7 +1891,7 @@ function refresh(){
   return fetch(LOCAL + '/status').then(function(r){ if(!r.ok) throw new Error(); return r.json(); })
     .then(function(j){ STATE = j; PERM_DENIED = false; })
     .catch(function(){ STATE = null; return permDenied().then(function(d){ PERM_DENIED = d; }); })
-    .then(function(){ hidePerm(); render(); if(!MACHINE) return loadStars().then(render); });
+    .then(function(){ hidePerm(); LOCAL_ITEMS = null; render(); if(!MACHINE) return loadStars().then(render); });
 }
 $('target').addEventListener('change', render);
 $('version').addEventListener('change', render);

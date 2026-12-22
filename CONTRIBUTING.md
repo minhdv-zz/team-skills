@@ -58,7 +58,15 @@ Kiểm tra trên máy trước khi gửi: `python scripts/validate.py`.
 
 ## Sau khi gộp
 
-Một bot (`scripts/sync.py`, chạy qua GitHub Action) tự tạo `plugin.json`, cập nhật `marketplace.json` và `docs/skills.json`, rồi trang web hiện skill mới. Việc này mất vài phút.
+Một bot (`scripts/sync.py`, chạy qua GitHub Action) tự tạo `plugin.json`, cập nhật `marketplace.json`, `docs/skills.json` và `docs/skill-state.json`, rồi trang web hiện skill mới. Việc này mất vài phút.
+
+## Cập nhật skill đã đóng góp
+
+1. Sửa skill ngay trong thư mục skill trên máy (ví dụ `~/.claude/skills/<ten-skill>`).
+2. Mở trang web → tab **Đóng góp**. Skill đã sửa có nút **Gửi bản mới**. Bấm vào để xem file nào thêm, sửa, xóa, rồi gửi.
+3. Chủ repo duyệt. Sau 1-2 phút, ai đã cài skill đó sẽ thấy nút **Cập nhật** ở tab **Skill**. Bản cũ trên máy họ được sao lưu ở `~/.team-skills/backup` trước khi thay (giữ 5 bản gần nhất mỗi skill).
+
+Trang web so sánh theo nội dung file (`docs/skill-state.json`, do `scripts/sync.py` tạo), không cần tăng số `version`. Không sửa tay file này. Nếu trang ghi "khác bản trong kho" nghĩa là hai bên cùng đổi hoặc không rõ bản nào mới hơn: bấm **So sánh** để xem rồi tự chọn. Khi cập nhật, tên tác giả giữ theo bản trong kho.
 
 ## Addon Blender
 

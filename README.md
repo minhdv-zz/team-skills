@@ -49,7 +49,8 @@ curl -fsSL https://raw.githubusercontent.com/minhdv-zz/team-skills/main/install.
 1. Cài plugin Paseo một lần (Settings → Plugins → Plugin source): `git:https://github.com/minhdv-zz/team-skills.git:paseo-plugin` (hoặc dòng lệnh `paseo plugin install` với cùng chuỗi đó).
 2. Mở https://minhdv-zz.github.io/team-skills/ . Khi chấm tròn xanh, bấm **Cài** ở từng skill, hoặc **Cài còn thiếu** / **Cài tất cả**.
 3. Plugin chỉ nghe ở `127.0.0.1:47653`, chỉ nhận yêu cầu từ trang web trên, chỉ cài skill có trong `docs/skills.json`.
-4. Thêm skill mới: thêm plugin trong `plugins/` và một dòng trong `docs/skills.json`.
+4. Skill đã cài mà kho có bản mới thì thẻ skill hiện nút **Cập nhật**. Sửa skill đã đóng góp thì tab **Đóng góp** hiện nút **Gửi bản mới** (xem `CONTRIBUTING.md`).
+5. Thêm skill mới: thêm plugin trong `plugins/` và một dòng trong `docs/skills.json`.
 
 ## Yêu cầu môi trường
 - Skill Blender cần Blender MCP; skill Unity cần Unity MCP (`com.coplaydev.unity-mcp`).

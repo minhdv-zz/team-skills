@@ -11,6 +11,7 @@ export const skillItemSchema = z.object({
   version: z.string().optional(),
   installed: z.object({ claude: z.boolean(), "claude-api": z.boolean(), codex: z.boolean().optional() }),
   installedVersion: z.record(z.string(), z.string()).optional(),
+  state: z.record(z.string(), z.string()).optional(),
 });
 
 export const listSkillsRpc = defineRpc({

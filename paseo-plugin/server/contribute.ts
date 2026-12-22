@@ -126,11 +126,16 @@ const SECRET_PATTERNS: [RegExp, string][] = [
 const MAX_FILES = 600;
 const MAX_TOTAL = 40 * 1024 * 1024;
 
+/** Left in backed-up copies of a skill (see versions.ts). Never part of its content. */
+export const BASE_MARK = ".team-skills-base.json";
+
 export function walk(root: string): FileEntry[] {
   const out: FileEntry[] = [];
   const rec = (dir: string, rel: string) => {
     for (const d of readdirSync(dir, { withFileTypes: true })) {
       if (d.name === ".git" || d.name === "__pycache__" || d.name === "node_modules") continue;
+      if (d.name === ".DS_Store" || d.name === "Thumbs.db" || d.name === "desktop.ini") continue; // left behind by the file manager
+      if (d.name === BASE_MARK) continue;
       const abs = join(dir, d.name);
       const r = rel ? rel + "/" + d.name : d.name;
       if (d.isDirectory()) rec(abs, r);
@@ -446,6 +451,10 @@ export async function submitContribution(opts: {
   description: string;
   issues: Issue[];
   replace: boolean;
+  /** Paths (inside the skill folder) to delete from the shared copy. Only used when replacing. */
+  remove?: string[];
+  /** Git tree id of the shared folder the user compared with. Stop when the repository has moved on since. */
+  expectTree?: string;
   s: Session;
 }): Promise<SubmitResult> {
   const { kind, name, files, author, description, issues, replace, s } = opts;
@@ -460,6 +469,15 @@ export async function submitContribution(opts: {
   const exists = (await api(s, "GET", `/repos/${upstream}/contents/${basePath}?ref=${encodeURIComponent(defaultBranch)}`)).status === 200;
   if (exists && !replace) {
     throw new Error(`'${name}' đã có trong kho chung. Nếu muốn gửi bản cập nhật, hãy gọi lại với replace_existing=true.`);
+  }
+
+  if (exists && opts.expectTree) {
+    const parent = basePath.slice(0, basePath.lastIndexOf("/"));
+    const list = must(await api(s, "GET", `/repos/${upstream}/contents/${parent}?ref=${encodeURIComponent(defaultBranch)}`), "Đọc bản đang có trong kho");
+    const now = Array.isArray(list) ? list.find((e: { name?: string; sha?: string }) => e.name === name)?.sha : undefined;
+    if (now !== opts.expectTree) {
+      throw new Error("Kho chung vừa có thay đổi ở skill này. Chờ 1-2 phút, tải lại trang rồi xem lại trước khi gửi.");
+    }
   }
 
   // Work in upstream when we may push, otherwise in a fork.
@@ -481,14 +499,27 @@ export async function submitContribution(opts: {
   const baseCommit = must(await api(s, "GET", `/repos/${work}/git/commits/${baseSha}`), "Đọc commit gốc");
   const baseTree: string = baseCommit.tree.sha;
 
-  const tree: { path: string; mode: string; type: string; sha: string }[] = [];
+  // What is there now: keeps the executable bit of files being replaced, and tells which files can be deleted.
+  const present = new Map<string, string>();
+  if (exists) {
+    const cur = must(await api(s, "GET", `/repos/${work}/git/trees/${baseTree}?recursive=1`), "Đọc bản đang có trong kho");
+    for (const t of cur.tree as { path: string; mode: string; type: string }[]) {
+      if (t.type === "blob" && t.path.startsWith(basePath + "/")) present.set(t.path, t.mode);
+    }
+  }
+
+  const tree: { path: string; mode: string; type: string; sha: string | null }[] = [];
   await pool(files, 4, async (f) => {
     const blob = must(
       await api(s, "POST", `/repos/${work}/git/blobs`, { content: readFileSync(f.abs).toString("base64"), encoding: "base64" }),
       `Tải lên ${f.rel}`,
     );
-    tree.push({ path: `${basePath}/${f.rel}`, mode: "100644", type: "blob", sha: String(blob.sha) });
+    const path = `${basePath}/${f.rel}`;
+    tree.push({ path, mode: present.get(path) === "100755" ? "100755" : "100644", type: "blob", sha: String(blob.sha) });
   });
+  const sending = new Set(tree.map((t) => t.path));
+  const removed = (replace ? (opts.remove ?? []) : []).filter((r) => present.has(`${basePath}/${r}`) && !sending.has(`${basePath}/${r}`));
+  for (const r of removed) tree.push({ path: `${basePath}/${r}`, mode: "100644", type: "blob", sha: null });
   tree.sort((a, b) => a.path.localeCompare(b.path));
 
   const newTree = must(await api(s, "POST", `/repos/${work}/git/trees`, { base_tree: baseTree, tree }), "Tạo cây thư mục");
@@ -510,7 +541,9 @@ export async function submitContribution(opts: {
     `**Tác giả khai báo:** ${author}`,
     `**Tài khoản GitHub gửi:** [${s.login}](https://github.com/${s.login})`,
     description ? `**Mô tả:** ${description}` : "",
+    exists ? "**Cập nhật** mục đã có trong kho chung." : "",
     `**File:** ${files.length}`,
+    removed.length ? `**Xóa khỏi kho:** ${removed.map((r) => "`" + r + "`").join(", ")}` : "",
     "",
     "Gửi tự động từ Team Skills (plugin Paseo hoặc chương trình độc lập).",
     warnings.length ? "\n**Cảnh báo khi kiểm tra cục bộ:**\n" + warnings.join("\n") : "",
@@ -522,7 +555,7 @@ export async function submitContribution(opts: {
 
   const pr = must(
     await api(s, "POST", `/repos/${upstream}/pulls`, {
-      title: `[${kind === "skill" ? "Skill" : "Addon"}] ${name} - ${author}`,
+      title: `[${kind === "skill" ? "Skill" : "Addon"}] ${name} - ${author}${exists ? " (cập nhật)" : ""}`,
       head: work === upstream ? branch : `${s.login}:${branch}`,
       base: defaultBranch,
       body,

@@ -2,15 +2,15 @@
 import { createInterface } from "node:readline";
 
 // server/agent.ts
-import { cpSync as cpSync2, existsSync as existsSync4, mkdtempSync as mkdtempSync2, readFileSync as readFileSync3, realpathSync, rmSync as rmSync3, statSync as statSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { homedir as homedir4, tmpdir as tmpdir2 } from "node:os";
-import { basename, isAbsolute as isAbsolute2, join as join4, resolve } from "node:path";
+import { cpSync as cpSync2, existsSync as existsSync5, mkdtempSync as mkdtempSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, rmSync as rmSync4, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { homedir as homedir5, tmpdir as tmpdir2 } from "node:os";
+import { basename, isAbsolute as isAbsolute2, join as join5, resolve } from "node:path";
 
 // server/handlers.ts
-import { cpSync, existsSync as existsSync3, mkdirSync as mkdirSync2, mkdtempSync, readdirSync as readdirSync3, readFileSync as readFileSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { cpSync, existsSync as existsSync4, mkdirSync as mkdirSync3, mkdtempSync, readdirSync as readdirSync3, readFileSync as readFileSync3, realpathSync as realpathSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { createConnection } from "node:net";
-import { homedir as homedir3, tmpdir } from "node:os";
-import { dirname, join as join3 } from "node:path";
+import { homedir as homedir4, tmpdir } from "node:os";
+import { dirname, join as join4 } from "node:path";
 
 // server/contribute.ts
 import { execFile } from "node:child_process";
@@ -94,11 +94,14 @@ var SECRET_PATTERNS = [
 ];
 var MAX_FILES = 600;
 var MAX_TOTAL = 40 * 1024 * 1024;
+var BASE_MARK = ".team-skills-base.json";
 function walk(root) {
   const out = [];
   const rec = (dir, rel) => {
     for (const d of readdirSync(dir, { withFileTypes: true })) {
       if (d.name === ".git" || d.name === "__pycache__" || d.name === "node_modules") continue;
+      if (d.name === ".DS_Store" || d.name === "Thumbs.db" || d.name === "desktop.ini") continue;
+      if (d.name === BASE_MARK) continue;
       const abs = join(dir, d.name);
       const r = rel ? rel + "/" + d.name : d.name;
       if (d.isDirectory()) rec(abs, r);
@@ -351,6 +354,14 @@ async function submitContribution(opts) {
   if (exists && !replace) {
     throw new Error(`'${name}' \u0111\xE3 c\xF3 trong kho chung. N\u1EBFu mu\u1ED1n g\u1EEDi b\u1EA3n c\u1EADp nh\u1EADt, h\xE3y g\u1ECDi l\u1EA1i v\u1EDBi replace_existing=true.`);
   }
+  if (exists && opts.expectTree) {
+    const parent = basePath.slice(0, basePath.lastIndexOf("/"));
+    const list = must(await api(s, "GET", `/repos/${upstream}/contents/${parent}?ref=${encodeURIComponent(defaultBranch)}`), "\u0110\u1ECDc b\u1EA3n \u0111ang c\xF3 trong kho");
+    const now = Array.isArray(list) ? list.find((e) => e.name === name)?.sha : void 0;
+    if (now !== opts.expectTree) {
+      throw new Error("Kho chung v\u1EEBa c\xF3 thay \u0111\u1ED5i \u1EDF skill n\xE0y. Ch\u1EDD 1-2 ph\xFAt, t\u1EA3i l\u1EA1i trang r\u1ED3i xem l\u1EA1i tr\u01B0\u1EDBc khi g\u1EEDi.");
+    }
+  }
   let work = upstream;
   if (!canPush) {
     const fork = must(await api(s, "POST", `/repos/${upstream}/forks`, { default_branch_only: true }), "T\u1EA1o b\u1EA3n sao (fork)");
@@ -367,14 +378,25 @@ async function submitContribution(opts) {
   const baseSha = headRef.object.sha;
   const baseCommit = must(await api(s, "GET", `/repos/${work}/git/commits/${baseSha}`), "\u0110\u1ECDc commit g\u1ED1c");
   const baseTree = baseCommit.tree.sha;
+  const present = /* @__PURE__ */ new Map();
+  if (exists) {
+    const cur = must(await api(s, "GET", `/repos/${work}/git/trees/${baseTree}?recursive=1`), "\u0110\u1ECDc b\u1EA3n \u0111ang c\xF3 trong kho");
+    for (const t of cur.tree) {
+      if (t.type === "blob" && t.path.startsWith(basePath + "/")) present.set(t.path, t.mode);
+    }
+  }
   const tree = [];
   await pool(files, 4, async (f) => {
     const blob = must(
       await api(s, "POST", `/repos/${work}/git/blobs`, { content: readFileSync(f.abs).toString("base64"), encoding: "base64" }),
       `T\u1EA3i l\xEAn ${f.rel}`
     );
-    tree.push({ path: `${basePath}/${f.rel}`, mode: "100644", type: "blob", sha: String(blob.sha) });
+    const path = `${basePath}/${f.rel}`;
+    tree.push({ path, mode: present.get(path) === "100755" ? "100755" : "100644", type: "blob", sha: String(blob.sha) });
   });
+  const sending = new Set(tree.map((t) => t.path));
+  const removed = (replace ? opts.remove ?? [] : []).filter((r) => present.has(`${basePath}/${r}`) && !sending.has(`${basePath}/${r}`));
+  for (const r of removed) tree.push({ path: `${basePath}/${r}`, mode: "100644", type: "blob", sha: null });
   tree.sort((a, b) => a.path.localeCompare(b.path));
   const newTree = must(await api(s, "POST", `/repos/${work}/git/trees`, { base_tree: baseTree, tree }), "T\u1EA1o c\xE2y th\u01B0 m\u1EE5c");
   const commit = must(
@@ -394,7 +416,9 @@ async function submitContribution(opts) {
     `**T\xE1c gi\u1EA3 khai b\xE1o:** ${author}`,
     `**T\xE0i kho\u1EA3n GitHub g\u1EEDi:** [${s.login}](https://github.com/${s.login})`,
     description ? `**M\xF4 t\u1EA3:** ${description}` : "",
+    exists ? "**C\u1EADp nh\u1EADt** m\u1EE5c \u0111\xE3 c\xF3 trong kho chung." : "",
     `**File:** ${files.length}`,
+    removed.length ? `**X\xF3a kh\u1ECFi kho:** ${removed.map((r) => "`" + r + "`").join(", ")}` : "",
     "",
     "G\u1EEDi t\u1EF1 \u0111\u1ED9ng t\u1EEB Team Skills (plugin Paseo ho\u1EB7c ch\u01B0\u01A1ng tr\xECnh \u0111\u1ED9c l\u1EADp).",
     warnings.length ? "\n**C\u1EA3nh b\xE1o khi ki\u1EC3m tra c\u1EE5c b\u1ED9:**\n" + warnings.join("\n") : "",
@@ -403,7 +427,7 @@ async function submitContribution(opts) {
   ].filter((l) => l !== "").join("\n");
   const pr = must(
     await api(s, "POST", `/repos/${upstream}/pulls`, {
-      title: `[${kind === "skill" ? "Skill" : "Addon"}] ${name} - ${author}`,
+      title: `[${kind === "skill" ? "Skill" : "Addon"}] ${name} - ${author}${exists ? " (c\u1EADp nh\u1EADt)" : ""}`,
       head: work === upstream ? branch : `${s.login}:${branch}`,
       base: defaultBranch,
       body,
@@ -526,6 +550,150 @@ function findPaseo() {
   return paseoCandidates().find((p) => existsSync2(p)) ?? null;
 }
 
+// server/versions.ts
+import { createHash as createHash2 } from "node:crypto";
+import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, realpathSync, renameSync, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join3 } from "node:path";
+var STATE_URL = "https://minhdv-zz.github.io/team-skills/skill-state.json";
+var BASES_FILE = join3(homedir3(), ".team-skills", "skill-bases.json");
+var sha = (data) => createHash2("sha1").update(data).digest("hex");
+function normalized(rel, raw) {
+  if (raw.includes(0)) return raw;
+  let text = raw.toString("latin1").replace(/\r\n/g, "\n");
+  if (rel === "SKILL.md") {
+    const m = /^---\n([\s\S]*?)\n---/.exec(text);
+    if (m) {
+      const head = m[1].split("\n").filter((l) => !/^(?:name|author)[ \t]*:/.test(l));
+      text = "---\n" + head.join("\n") + "\n---" + text.slice(m[0].length);
+    }
+  }
+  return Buffer.from(text, "latin1");
+}
+function contentFiles(dir) {
+  const out = {};
+  for (const f of walk(dir)) out[f.rel] = sha(normalized(f.rel, readFileSync2(f.abs)));
+  return out;
+}
+function contentHash(files) {
+  const rels = Object.keys(files).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return sha(rels.map((r) => `${r}\0${files[r]}
+`).join(""));
+}
+function diffFiles(local, shared) {
+  const l = Object.keys(local).sort();
+  return {
+    added: l.filter((r) => !(r in shared)),
+    changed: l.filter((r) => r in shared && shared[r] !== local[r]),
+    missing: Object.keys(shared).filter((r) => !(r in local)).sort()
+  };
+}
+var cache = null;
+async function sharedSkills() {
+  if (cache && Date.now() - cache.at < 15e3) return cache.data;
+  try {
+    const res = await fetch(STATE_URL + "?t=" + Date.now());
+    if (!res.ok) return null;
+    const j = await res.json();
+    if (!j.skills) return null;
+    cache = { at: Date.now(), data: j.skills };
+    return j.skills;
+  } catch {
+    return null;
+  }
+}
+function loadBases() {
+  try {
+    const j = JSON.parse(readFileSync2(BASES_FILE, "utf8"));
+    return j && typeof j === "object" ? j : {};
+  } catch {
+    return {};
+  }
+}
+var keyOf = (dir) => {
+  try {
+    return pathKey(toSlash(realpathSync(dir)));
+  } catch {
+    return pathKey(toSlash(dir));
+  }
+};
+function editBases(edit) {
+  try {
+    const all = loadBases();
+    const before = JSON.stringify(all);
+    edit(all);
+    if (JSON.stringify(all) === before) return;
+    mkdirSync2(join3(homedir3(), ".team-skills"), { recursive: true });
+    const tmp = BASES_FILE + "." + process.pid + ".tmp";
+    writeFileSync2(tmp, JSON.stringify(all, null, 1));
+    renameSync(tmp, BASES_FILE);
+  } catch {
+  }
+}
+var setBase = (dir, next) => editBases((all) => void (all[keyOf(dir)] = next));
+function recordInstalled(dir, shared) {
+  setBase(dir, { base: contentHash(contentFiles(dir)), at: shared?.hash });
+}
+function recordBackup(dir, backup) {
+  if (backup) {
+    try {
+      const { base, sent } = loadBases()[keyOf(dir)] ?? {};
+      writeFileSync2(join3(backup, BASE_MARK), JSON.stringify({ base, sent }));
+    } catch {
+    }
+  }
+  editBases((all) => {
+    const { base, sent } = all[keyOf(dir)] ?? {};
+    all["content:" + contentHash(contentFiles(dir))] = { base, sent };
+  });
+}
+function forget(dirKey) {
+  editBases((all) => void delete all[dirKey]);
+}
+function recordSent(dir) {
+  setBase(dir, { ...loadBases()[keyOf(dir)], sent: contentHash(contentFiles(dir)) });
+}
+function takeMark(dir) {
+  const file = join3(dir, BASE_MARK);
+  if (!existsSync3(file)) return;
+  try {
+    const { base, sent } = JSON.parse(readFileSync2(file, "utf8"));
+    setBase(dir, { base, sent });
+    rmSync2(file, { force: true });
+  } catch {
+    setBase(dir, {});
+  }
+}
+function skillState(dir, shared) {
+  takeMark(dir);
+  const local = contentHash(contentFiles(dir));
+  const known = (h) => !!h && (h === shared.hash || shared.past.includes(h));
+  if (known(local)) {
+    setBase(dir, { base: local, at: shared.hash });
+    return local === shared.hash ? "same" : "behind";
+  }
+  const bases = loadBases();
+  let rec = bases[keyOf(dir)];
+  if (rec?.base === local) return !rec.at ? "unknown" : rec.at === shared.hash ? "same" : "behind";
+  const restored = bases["content:" + local];
+  if (restored) {
+    rec = restored;
+    setBase(dir, restored);
+  }
+  const base = known(rec?.sent) ? rec?.sent : rec?.base;
+  if (!known(base)) return "unknown";
+  return base === shared.hash ? "ahead" : "diverged";
+}
+function stateOf(dir, name, shared) {
+  const s = shared && Object.hasOwn(shared, name) ? shared[name] : void 0;
+  if (!s || !existsSync3(join3(dir, "SKILL.md"))) return void 0;
+  try {
+    return skillState(dir, s);
+  } catch {
+    return void 0;
+  }
+}
+
 // server/handlers.ts
 var SITE = "https://minhdv-zz.github.io/team-skills";
 var SKILLS_ZIP = "https://codeload.github.com/minhdv-zz/team-skills/zip/refs/heads/main";
@@ -535,12 +703,12 @@ var BLENDER_PORT = 9876;
 var TARGETS = ["claude", "claude-api", "codex"];
 var TARGET_DIRS = { claude: ".claude", "claude-api": ".claude-api", codex: ".codex" };
 function skillsDir(target) {
-  if (target === "codex") return join3(process.env.CODEX_HOME || join3(homedir3(), TARGET_DIRS.codex), "skills");
-  return join3(homedir3(), TARGET_DIRS[target], "skills");
+  if (target === "codex") return join4(process.env.CODEX_HOME || join4(homedir4(), TARGET_DIRS.codex), "skills");
+  return join4(homedir4(), TARGET_DIRS[target], "skills");
 }
 function installedVersion(dir) {
   try {
-    const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync2(join3(dir, "SKILL.md"), "utf8"));
+    const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync3(join4(dir, "SKILL.md"), "utf8"));
     return /^version[ \t]*:[ \t]*(.*)$/m.exec(m?.[1] ?? "")?.[1].trim().replace(/^['"]|['"]$/g, "").slice(0, 40) ?? "";
   } catch {
     return "";
@@ -554,15 +722,15 @@ async function fetchJson(file) {
 async function fetchRepo(url, tmp) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("Download failed (HTTP " + res.status + ")");
-  const zipPath = join3(tmp, "repo.zip");
-  writeFileSync2(zipPath, Buffer.from(await res.arrayBuffer()));
-  const out = join3(tmp, "x");
-  mkdirSync2(out);
+  const zipPath = join4(tmp, "repo.zip");
+  writeFileSync3(zipPath, Buffer.from(await res.arrayBuffer()));
+  const out = join4(tmp, "x");
+  mkdirSync3(out);
   zipExtract(zipPath, out);
-  return join3(out, readdirSync3(out)[0]);
+  return join4(out, readdirSync3(out)[0]);
 }
 async function listSkills() {
-  const list = await fetchJson("skills.json");
+  const [list, shared] = await Promise.all([fetchJson("skills.json"), sharedSkills()]);
   return {
     skills: list.map((s) => ({
       name: s.name,
@@ -571,49 +739,90 @@ async function listSkills() {
       needs: s.needs ?? [],
       version: s.version ?? "",
       installed: {
-        claude: existsSync3(join3(skillsDir("claude"), s.name)),
-        "claude-api": existsSync3(join3(skillsDir("claude-api"), s.name)),
-        codex: existsSync3(join3(skillsDir("codex"), s.name))
+        claude: existsSync4(join4(skillsDir("claude"), s.name)),
+        "claude-api": existsSync4(join4(skillsDir("claude-api"), s.name)),
+        codex: existsSync4(join4(skillsDir("codex"), s.name))
       },
       installedVersion: {
-        claude: installedVersion(join3(skillsDir("claude"), s.name)),
-        "claude-api": installedVersion(join3(skillsDir("claude-api"), s.name)),
-        codex: installedVersion(join3(skillsDir("codex"), s.name))
-      }
+        claude: installedVersion(join4(skillsDir("claude"), s.name)),
+        "claude-api": installedVersion(join4(skillsDir("claude-api"), s.name)),
+        codex: installedVersion(join4(skillsDir("codex"), s.name))
+      },
+      state: Object.fromEntries(
+        TARGETS.map((t) => [t, stateOf(join4(skillsDir(t), s.name), s.name, shared)]).filter(([, v]) => v)
+      )
     }))
   };
 }
+async function skillDiff(name, target) {
+  if (!TARGETS.includes(target)) throw new Error("Invalid target: " + String(target));
+  const shared = await sharedSkills();
+  const dir = join4(skillsDir(target), name);
+  const state = stateOf(dir, name, shared);
+  if (!shared || !state) throw new Error("Ch\u01B0a so \u0111\u01B0\u1EE3c v\u1EDBi kho chung. T\u1EA3i l\u1EA1i trang r\u1ED3i th\u1EED l\u1EA1i.");
+  return { state, diff: diffFiles(contentFiles(dir), shared[name].files) };
+}
+var BACKUPS_KEPT = 5;
+function backupSkill(dest, name, target) {
+  const dir = join4(homedir4(), ".team-skills", "backup", target);
+  mkdirSync3(dir, { recursive: true });
+  const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace("T", "-").replace(/\.(\d+)Z$/, "-$1");
+  const out = join4(dir, `${name}@${stamp}`);
+  cpSync(realpathSync2(dest), out, { recursive: true });
+  const old = readdirSync3(dir).filter((n) => n.startsWith(name + "@")).sort().slice(0, -BACKUPS_KEPT);
+  for (const n of old) rmSync3(join4(dir, n), { recursive: true, force: true });
+  return out;
+}
 async function installSkills(names, target) {
   if (!TARGETS.includes(target)) throw new Error("Invalid target: " + String(target));
-  const list = await fetchJson("skills.json");
+  const [list, shared] = await Promise.all([fetchJson("skills.json"), sharedSkills()]);
   const allowed = new Set(list.map((s) => s.name));
   for (const n of names) if (!allowed.has(n)) throw new Error("Unknown skill: " + n);
-  if (names.length === 0) return [];
-  const tmp = mkdtempSync(join3(tmpdir(), "team-skills-"));
+  if (names.length === 0) return { paths: [], backups: [] };
+  const tmp = mkdtempSync(join4(tmpdir(), "team-skills-"));
   try {
     const root = await fetchRepo(SKILLS_ZIP, tmp);
     const destRoot = skillsDir(target);
-    mkdirSync2(destRoot, { recursive: true });
+    mkdirSync3(destRoot, { recursive: true });
     const done = [];
+    const backups = [];
     for (const name of names) {
-      const src = join3(root, "plugins", name, "skills", name);
-      if (!existsSync3(src)) throw new Error("Skill folder not found in repository: " + name);
-      const dest = join3(destRoot, name);
-      rmSync2(dest, { recursive: true, force: true });
+      const src = join4(root, "plugins", name, "skills", name);
+      if (!existsSync4(src)) throw new Error("Skill folder not found in repository: " + name);
+      const dest = join4(destRoot, name);
+      if (existsSync4(join4(dest, "SKILL.md")) && contentHash(contentFiles(dest)) === contentHash(contentFiles(src))) {
+        recordInstalled(dest, shared?.[name]);
+        done.push(dest);
+        continue;
+      }
+      if (existsSync4(dest)) {
+        const backup = backupSkill(dest, name, target);
+        backups.push(backup);
+        recordBackup(dest, backup);
+      }
+      rmSync3(dest, { recursive: true, force: true });
       cpSync(src, dest, { recursive: true });
+      recordInstalled(dest, shared?.[name]);
       done.push(dest);
     }
-    return done;
+    return { paths: done, backups };
   } finally {
-    rmSync2(tmp, { recursive: true, force: true });
+    rmSync3(tmp, { recursive: true, force: true });
   }
 }
 async function missingSkills(target) {
   const { skills } = await listSkills();
   return skills.filter((s) => !s.installed[target]).map((s) => s.name);
 }
-async function allSkillNames() {
-  return (await listSkills()).skills.map((s) => s.name);
+async function allSkillNames(target) {
+  const names = [];
+  const kept = [];
+  for (const s of (await listSkills()).skills) {
+    const st = s.state[target];
+    const safe = !s.installed[target] || st === "same" || st === "behind";
+    (safe ? names : kept).push(s.name);
+  }
+  return { names, kept };
 }
 function blenderCall(type, params, timeoutMs) {
   return new Promise((resolve2, reject) => {
@@ -726,7 +935,7 @@ async function listAddons() {
       installed: Object.fromEntries(
         versions.map((v) => [
           v,
-          (live ? live.dirs.includes(folderOf(a)) : existsSync3(join3(addonsDir(v), folderOf(a)))) || exts.get(v).has(folderOf(a))
+          (live ? live.dirs.includes(folderOf(a)) : existsSync4(join4(addonsDir(v), folderOf(a)))) || exts.get(v).has(folderOf(a))
         ])
       )
     }))
@@ -737,15 +946,15 @@ async function fetchZip(url, folder, tmp) {
   if (u.protocol !== "https:" || !ZIP_HOSTS.has(u.hostname)) throw new Error("Download host not allowed: " + u.hostname);
   const res = await fetch(url);
   if (!res.ok) throw new Error("Download failed (HTTP " + res.status + ")");
-  const zipPath = join3(tmp, folder + ".zip");
-  writeFileSync2(zipPath, Buffer.from(await res.arrayBuffer()));
+  const zipPath = join4(tmp, folder + ".zip");
+  writeFileSync3(zipPath, Buffer.from(await res.arrayBuffer()));
   for (const entry of zipList(zipPath)) {
     const norm = entry.split("\\").join("/");
     if (norm.startsWith("/") || /^[A-Za-z]:/.test(norm) || norm.split("/").includes("..")) throw new Error("Unsafe path in zip: " + entry);
     if (norm.split("/")[0] !== folder) throw new Error("Zip must contain only the folder '" + folder + "' (found '" + entry + "')");
   }
-  const out = join3(tmp, "z-" + folder);
-  mkdirSync2(out);
+  const out = join4(tmp, "z-" + folder);
+  mkdirSync3(out);
   zipExtract(zipPath, out);
   return out;
 }
@@ -758,10 +967,10 @@ async function installAddons(names, version) {
   const byName = new Map(list.map((a) => [a.name, a]));
   for (const n of names) if (!byName.has(n)) throw new Error("Unknown addon: " + n);
   if (names.length === 0) return { paths: [], via: live ? "blender" : "files", notes: [] };
-  const tmp = mkdtempSync(join3(tmpdir(), "team-addons-"));
+  const tmp = mkdtempSync(join4(tmpdir(), "team-addons-"));
   try {
     const destRoot = live ? live.addonsPath : addonsDir(version);
-    mkdirSync2(destRoot, { recursive: true });
+    mkdirSync3(destRoot, { recursive: true });
     let repoRoot = null;
     const paths = [];
     const notes = [];
@@ -770,14 +979,14 @@ async function installAddons(names, version) {
       const folder = folderOf(entry);
       let src;
       if (entry.zip) {
-        src = join3(await fetchZip(entry.zip, folder, tmp), folder);
+        src = join4(await fetchZip(entry.zip, folder, tmp), folder);
       } else {
         repoRoot ??= await fetchRepo(ADDONS_ZIP, tmp);
-        src = join3(repoRoot, "addons", name);
+        src = join4(repoRoot, "addons", name);
       }
-      if (!existsSync3(src)) throw new Error("Addon folder not found: " + name);
-      const dest = join3(destRoot, folder);
-      rmSync2(dest, { recursive: true, force: true });
+      if (!existsSync4(src)) throw new Error("Addon folder not found: " + name);
+      const dest = join4(destRoot, folder);
+      rmSync3(dest, { recursive: true, force: true });
       cpSync(src, dest, { recursive: true });
       paths.push(dest);
       if (live) {
@@ -787,7 +996,7 @@ async function installAddons(names, version) {
     }
     return { paths, via: live ? "blender" : "files", notes };
   } finally {
-    rmSync2(tmp, { recursive: true, force: true });
+    rmSync3(tmp, { recursive: true, force: true });
   }
 }
 async function missingAddons(version) {
@@ -816,9 +1025,12 @@ async function teamNames() {
   }
   return out;
 }
+async function teamAuthor(name) {
+  return (await fetchJson("skills.json")).find((s) => s.name === name)?.author ?? "";
+}
 function removeFolder(dest) {
   try {
-    rmSync2(dest, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+    rmSync3(dest, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
   } catch (e) {
     const code = e.code;
     if (code === "EBUSY" || code === "EPERM" || code === "EACCES") {
@@ -836,9 +1048,12 @@ async function uninstallSkills(names, target) {
   for (const n of names) if (!allowed.has(n)) throw new Error("Unknown skill: " + n);
   const removed = [];
   for (const name of names) {
-    const dest = join3(skillsDir(target), name);
-    if (existsSync3(dest)) {
+    const dest = join4(skillsDir(target), name);
+    if (existsSync4(dest)) {
+      const key = keyOf(dest);
+      recordBackup(dest);
       removeFolder(dest);
+      forget(key);
       removed.push(dest);
     }
   }
@@ -856,8 +1071,8 @@ async function uninstallAddons(names, version) {
   const paths = [];
   for (const name of names) {
     const folder = folderOf(byName.get(name));
-    const dest = join3(destRoot, folder);
-    if (!existsSync3(dest)) continue;
+    const dest = join4(destRoot, folder);
+    if (!existsSync4(dest)) continue;
     if (live) {
       await blenderRun(
         [
@@ -944,19 +1159,19 @@ async function reviewPr(repo, number, action, allowOutside) {
   if (outside.length > 0 && !allowOutside) {
     return { ok: false, outside: outside.slice(0, 20), error: "Pull Request n\xE0y s\u1EEDa c\u1EA3 file ngo\xE0i th\u01B0 m\u1EE5c c\u1EE7a n\xF3." };
   }
-  const sha = String(pr.json.head.sha);
-  const runs = await api(session2, "GET", `/repos/${repo}/actions/runs?head_sha=${sha}&status=action_required`);
+  const sha2 = String(pr.json.head.sha);
+  const runs = await api(session2, "GET", `/repos/${repo}/actions/runs?head_sha=${sha2}&status=action_required`);
   if (runs.status === 200 && Array.isArray(runs.json?.workflow_runs)) {
     for (const run of runs.json.workflow_runs) await api(session2, "POST", `/repos/${repo}/actions/runs/${run.id}/approve`);
   }
-  const m = await api(session2, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: "squash", sha });
+  const m = await api(session2, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: "squash", sha: sha2 });
   if (m.status !== 200) return { ok: false, error: `Kh\xF4ng g\u1ED9p \u0111\u01B0\u1EE3c (HTTP ${m.status}): ${String(m.json?.message ?? "").slice(0, 200)}` };
   clearPendingCache();
   return { ok: true, done: "merged" };
 }
-var cache = null;
+var cache2 = null;
 async function listPending() {
-  if (cache && Date.now() - cache.at < 2e4) return cache.list;
+  if (cache2 && Date.now() - cache2.at < 2e4) return cache2.list;
   const s = await gitSession();
   if (!s) return null;
   const out = [];
@@ -980,18 +1195,18 @@ async function listPending() {
       });
     }
   }
-  cache = { at: Date.now(), list: out };
+  cache2 = { at: Date.now(), list: out };
   return out;
 }
 function clearPendingCache() {
-  cache = null;
+  cache2 = null;
 }
 
 // server/agent.ts
 var reply = (text, isError = false) => ({ text, isError });
 function skillInfo(dir) {
   try {
-    const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync3(join4(dir, "SKILL.md"), "utf8"));
+    const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync4(join5(dir, "SKILL.md"), "utf8"));
     const get = (k) => new RegExp("^" + k + "[ 	]*:[ 	]*(.*)$", "m").exec(m?.[1] ?? "")?.[1].trim().replace(/^['"]|['"]$/g, "") ?? "";
     return { description: get("description").slice(0, 200), author: get("author"), version: get("version").slice(0, 40) };
   } catch {
@@ -999,19 +1214,19 @@ function skillInfo(dir) {
   }
 }
 async function localItems() {
-  const team = await teamNames();
+  const [team, shared] = await Promise.all([teamNames(), sharedSkills()]);
   const out = [];
   const seen = /* @__PURE__ */ new Set();
-  const home = toSlash(homedir4());
+  const home = toSlash(homedir5());
   const byName = /* @__PURE__ */ new Map();
   const seenReal = /* @__PURE__ */ new Set();
   for (const root of skillDirs()) {
     for (const name of listDirs(root)) {
-      const dir = join4(root, name);
-      if (!NAME_RE.test(name) || !existsSync4(join4(dir, "SKILL.md"))) continue;
+      const dir = join5(root, name);
+      if (!NAME_RE.test(name) || !existsSync5(join5(dir, "SKILL.md"))) continue;
       let real = dir;
       try {
-        real = realpathSync(dir);
+        real = realpathSync3(dir);
       } catch {
       }
       if (seenReal.has(pathKey(real))) continue;
@@ -1026,12 +1241,12 @@ async function localItems() {
       }
       let mtime = 0;
       try {
-        mtime = statSync2(join4(dir, "SKILL.md")).mtimeMs;
+        mtime = statSync2(join5(dir, "SKILL.md")).mtimeMs;
       } catch {
       }
       const rootSlash = toSlash(root);
       const source = pathKey(rootSlash).startsWith(pathKey(home)) ? "~" + rootSlash.slice(home.length) : rootSlash;
-      const item = { kind: "skill", name, path, ...skillInfo(dir), shared: team.skills.has(name), hash, source, mtime };
+      const item = { kind: "skill", name, path, ...skillInfo(dir), shared: team.skills.has(name), state: stateOf(dir, name, shared), hash, source, mtime };
       list.push(item);
       byName.set(name, list);
       out.push(item);
@@ -1040,25 +1255,39 @@ async function localItems() {
   for (const list of byName.values()) if (list.length > 1) for (const i of list) i.variants = list.length;
   for (const root of await addonRoots()) {
     for (const name of listDirs(root)) {
-      const dir = join4(root, name);
+      const dir = join5(root, name);
       if (!NAME_RE.test(name) || seen.has("addon:" + name)) continue;
-      if (!existsSync4(join4(dir, "__init__.py")) && !existsSync4(join4(dir, "blender_manifest.toml"))) continue;
+      if (!existsSync5(join5(dir, "__init__.py")) && !existsSync5(join5(dir, "blender_manifest.toml"))) continue;
       seen.add("addon:" + name);
       out.push({ kind: "addon", name, path: toSlash(dir), description: "", author: "", shared: team.addons.has(name) });
     }
   }
   return out;
 }
+var STATE_NOTE = {
+  same: "",
+  behind: ", kho c\xF3 b\u1EA3n m\u1EDBi h\u01A1n",
+  ahead: ", b\u1EA3n tr\xEAn m\xE1y \u0111\xE3 s\u1EEDa, ch\u01B0a g\u1EEDi",
+  diverged: ", c\u1EA3 hai b\xEAn \u0111\u1EC1u \u0111\xE3 \u0111\u1ED5i",
+  unknown: ", kh\xE1c b\u1EA3n trong kho"
+};
 async function runListLocal() {
-  const team = await teamNames();
+  const [team, shared] = await Promise.all([teamNames(), sharedSkills()]);
   const skills = /* @__PURE__ */ new Map();
-  for (const root of skillDirs()) for (const n of listDirs(root)) skills.set(n, team.skills.has(n));
+  const note = /* @__PURE__ */ new Map();
+  for (const root of skillDirs()) {
+    for (const n of listDirs(root)) {
+      skills.set(n, team.skills.has(n));
+      const st = stateOf(join5(root, n), n, shared);
+      if (st && !note.has(n)) note.set(n, STATE_NOTE[st]);
+    }
+  }
   const addons = /* @__PURE__ */ new Map();
   for (const root of await addonRoots()) for (const n of listDirs(root)) if (NAME_RE.test(n)) addons.set(n, team.addons.has(n));
-  const fmt = (m) => [...m].map(([n, shared]) => `- ${n}${shared ? " (\u0111\xE3 c\xF3 trong kho chung)" : ""}`).join("\n") || "(kh\xF4ng c\xF3)";
+  const fmt = (m, notes) => [...m].map(([n, inTeam]) => `- ${n}${inTeam ? ` (\u0111\xE3 c\xF3 trong kho chung${notes?.get(n) ?? ""})` : ""}`).join("\n") || "(kh\xF4ng c\xF3)";
   return reply(
     `Skill trong ~/.claude/skills v\xE0 ~/.claude-api/skills:
-${fmt(skills)}
+${fmt(skills, note)}
 
 Addon Blender tr\xEAn m\xE1y:
 ${fmt(addons)}
@@ -1074,10 +1303,10 @@ async function runContribute(input) {
   if (input.path) {
     if (!isAbsolute2(input.path)) return reply("path ph\u1EA3i l\xE0 \u0111\u01B0\u1EDDng d\u1EABn tuy\u1EC7t \u0111\u1ED1i t\u1EDBi th\u01B0 m\u1EE5c skill/addon.", true);
     const p = resolve(input.path);
-    if (!existsSync4(p) || !statSync2(p).isDirectory()) return reply(`Kh\xF4ng th\u1EA5y th\u01B0 m\u1EE5c: ${p}`, true);
+    if (!existsSync5(p) || !statSync2(p).isDirectory()) return reply(`Kh\xF4ng th\u1EA5y th\u01B0 m\u1EE5c: ${p}`, true);
     src = p;
     if (!name) name = basename(p);
-    const ok = kind === "skill" ? existsSync4(resolve(p, "SKILL.md")) : existsSync4(resolve(p, "__init__.py")) || existsSync4(resolve(p, "blender_manifest.toml"));
+    const ok = kind === "skill" ? existsSync5(resolve(p, "SKILL.md")) : existsSync5(resolve(p, "__init__.py")) || existsSync5(resolve(p, "blender_manifest.toml"));
     if (!ok) {
       return reply(kind === "skill" ? "Th\u01B0 m\u1EE5c n\xE0y kh\xF4ng c\xF3 SKILL.md." : "Th\u01B0 m\u1EE5c n\xE0y kh\xF4ng c\xF3 __init__.py ho\u1EB7c blender_manifest.toml.", true);
     }
@@ -1093,6 +1322,20 @@ async function runContribute(input) {
     }
   }
   if (!NAME_RE.test(name)) return reply(`T\xEAn '${name}' kh\xF4ng h\u1EE3p l\u1EC7. D\xF9ng 2-64 k\xFD t\u1EF1 g\u1ED3m ch\u1EEF, s\u1ED1, '-' ho\u1EB7c '_'.`, true);
+  let diff = null;
+  let expectTree;
+  let caution = "";
+  if (kind === "skill" && (input.replace_existing || (await teamNames()).skills.has(name))) {
+    const shared = await sharedSkills();
+    const state = stateOf(src, name, shared);
+    if (state === "same") return reply(`'${name}' tr\xEAn m\xE1y gi\u1ED1ng h\u1EC7t b\u1EA3n trong kho chung, kh\xF4ng c\xF3 g\xEC \u0111\u1EC3 c\u1EADp nh\u1EADt.`);
+    if (state === "behind") return reply(`'${name}' tr\xEAn m\xE1y l\xE0 b\u1EA3n c\u0169, kho chung \u0111\xE3 c\xF3 b\u1EA3n m\u1EDBi h\u01A1n. Kh\xF4ng g\u1EEDi.`, true);
+    if (!shared || !state) return reply(`'${name}' ch\u01B0a so \u0111\u01B0\u1EE3c v\u1EDBi b\u1EA3n trong kho chung. Ch\u01B0a g\u1EEDi g\xEC. H\xE3y th\u1EED l\u1EA1i sau 1-2 ph\xFAt.`, true);
+    diff = diffFiles(contentFiles(src), shared[name].files);
+    expectTree = shared[name].tree;
+    if (state === "diverged") caution = "L\u01AFU \xDD: kho chung c\u0169ng \u0111\xE3 c\xF3 b\u1EA3n m\u1EDBi k\u1EC3 t\u1EEB b\u1EA3n n\xE0y b\u1EAFt \u0111\u1EA7u s\u1EEDa. G\u1EEDi l\xEAn s\u1EBD b\u1ECF ph\u1EA7n m\u1EDBi \u0111\xF3. H\xE3y h\u1ECFi ng\u01B0\u1EDDi d\xF9ng tr\u01B0\u1EDBc.\n";
+    if (state === "unknown") caution = "L\u01AFU \xDD: kh\xF4ng r\xF5 b\u1EA3n n\xE0o m\u1EDBi h\u01A1n. H\xE3y cho ng\u01B0\u1EDDi d\xF9ng xem danh s\xE1ch file v\xE0 h\u1ECFi h\u1ECD c\xF3 ch\u1EAFc b\u1EA3n n\xE0y l\xE0 b\u1EA3n m\u1EDBi kh\xF4ng.\n";
+  }
   const checked = checkContribution(kind, name, src);
   const errors = checked.issues.filter((i) => i.level === "error");
   const warnings = checked.issues.filter((i) => i.level === "warning");
@@ -1100,13 +1343,21 @@ async function runContribute(input) {
 T\xEAn: ${name}
 S\u1ED1 file: ${checked.files.length}
 T\xE1c gi\u1EA3 khai b\xE1o: ${checked.author || "(ch\u01B0a c\xF3)"}
-` + (errors.length ? `
+` + (diff ? `So v\u1EDBi kho chung:
+- Th\xEAm: ${diff.added.join(", ") || "kh\xF4ng"}
+- S\u1EEDa: ${diff.changed.join(", ") || "kh\xF4ng"}
+- X\xF3a kh\u1ECFi kho: ${diff.missing.join(", ") || "kh\xF4ng"}
+${caution}` : "") + (errors.length ? `
 L\u1ED6I c\u1EA7n s\u1EEDa tr\u01B0\u1EDBc khi g\u1EEDi:
 ${errors.map((i) => "- " + i.message).join("\n")}` : "") + (warnings.length ? `
 C\u1EA2NH B\xC1O (n\xEAn d\u1ECDn tr\u01B0\u1EDBc khi g\u1EEDi):
 ${warnings.map((i) => "- " + i.message).join("\n")}` : "");
   if (errors.length) return reply(report + "\n\nCh\u01B0a g\u1EEDi g\xEC. H\xE3y s\u1EEDa c\xE1c l\u1ED7i tr\xEAn r\u1ED3i g\u1ECDi l\u1EA1i.");
-  if (input.dry_run) return reply(report + "\n\nKi\u1EC3m tra \u0111\u1EA1t. Ch\u01B0a g\u1EEDi g\xEC (dry_run).");
+  const flags = diff ? "replace_existing=true" + (caution ? " v\xE0 overwrite_confirmed=true" : "") : "";
+  const how = diff ? `
+\u0110\xE2y l\xE0 b\u1EA3n c\u1EADp nh\u1EADt cho m\u1EE5c \u0111\xE3 c\xF3 trong kho. Ng\u01B0\u1EDDi d\xF9ng xem danh s\xE1ch tr\xEAn v\xE0 \u0111\u1ED3ng \xFD th\xEC khi g\u1EEDi th\xEAm ${flags}.` : "";
+  if (input.dry_run) return reply(report + "\n\nKi\u1EC3m tra \u0111\u1EA1t. Ch\u01B0a g\u1EEDi g\xEC (dry_run)." + how);
+  if (diff && (!input.replace_existing || caution && !input.overwrite_confirmed)) return reply(report + "\n\nCH\u01AFA G\u1EECI." + how);
   if (!input.share_confirmed) {
     return reply(
       report + "\n\nCH\u01AFA G\u1EECI. H\xE3y h\u1ECFi ng\u01B0\u1EDDi d\xF9ng: (1) \u0111\u1ED3ng \xFD c\xF4ng khai n\u1ED9i dung n\xE0y trong kho chung" + (kind === "addon" ? ", (2) addon n\xE0y mi\u1EC5n ph\xED v\xE0 gi\u1EA5y ph\xE9p cho ph\xE9p chia s\u1EBB l\u1EA1i" : "") + ". H\u1ECD \u0111\u1ED3ng \xFD th\xEC g\u1ECDi l\u1EA1i v\u1EDBi share_confirmed=true."
@@ -1123,12 +1374,16 @@ ${warnings.map((i) => "- " + i.message).join("\n")}` : "");
       description: checked.description,
       issues: checked.issues,
       replace: Boolean(input.replace_existing),
+      remove: diff?.missing,
+      expectTree,
       s: login.session
     });
+    if (kind === "skill") recordSent(src);
     return reply(
       `\u0110\xE3 g\u1EEDi \u0111\xF3ng g\xF3p t\u1EEB t\xE0i kho\u1EA3n GitHub '${login.session.login}'.
 Pull Request: ${r.prUrl}
-Ch\u1EE7 repo s\u1EBD duy\u1EC7t. Sau khi \u0111\u01B0\u1EE3c g\u1ED9p, danh s\xE1ch tr\xEAn trang web t\u1EF1 c\u1EADp nh\u1EADt trong v\xE0i ph\xFAt.`
+` + (diff ? `Th\xEAm ${diff.added.length}, s\u1EEDa ${diff.changed.length}, x\xF3a kh\u1ECFi kho ${diff.missing.length} file${diff.missing.length ? ": " + diff.missing.join(", ") : ""}.
+` : "") + "Ch\u1EE7 repo s\u1EBD duy\u1EC7t. Sau khi \u0111\u01B0\u1EE3c g\u1ED9p, danh s\xE1ch tr\xEAn trang web t\u1EF1 c\u1EADp nh\u1EADt trong v\xE0i ph\xFAt."
     );
   } catch (e) {
     return reply("G\u1EEDi kh\xF4ng th\xE0nh c\xF4ng: " + (e instanceof Error ? e.message : String(e)), true);
@@ -1139,7 +1394,7 @@ function runLogout() {
   const had = logout();
   return reply(had ? `\u0110\xE3 \u0111\u0103ng xu\u1EA5t${who ? " t\xE0i kho\u1EA3n " + who : ""}.` : "Ch\u01B0a \u0111\u0103ng nh\u1EADp.");
 }
-function patchFrontMatter(text, name, author) {
+function patchFrontMatter(text, name, author, forceAuthor = false) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return text;
   const nl = text.includes("\r\n") ? "\r\n" : "\n";
@@ -1151,45 +1406,63 @@ function patchFrontMatter(text, name, author) {
     } else lines.push(`${key}: ${value}`);
   };
   setLine("name", name, false);
-  if (author) setLine("author", JSON.stringify(author), true);
+  if (author) setLine("author", JSON.stringify(author), !forceAuthor);
   return "---" + nl + lines.join(nl) + nl + "---" + text.slice(m[0].length);
 }
 var recentSends = /* @__PURE__ */ new Map();
 async function webContribute(input) {
   if (!input.confirm) return webContributeOnce(input);
-  const key = toSlash(String(input.path ?? ""));
+  const path = toSlash(String(input.path ?? ""));
+  const key = path + "|" + ((await localItems()).find((x) => x.path === path)?.hash ?? "");
   const prev = recentSends.get(key);
   if (prev && Date.now() - prev.at < 12e4) return prev.result;
   const result = webContributeOnce(input);
   recentSends.set(key, { at: Date.now(), result });
-  const r = await result;
-  if (r.ok !== true) recentSends.delete(key);
-  return r;
+  try {
+    const r = await result;
+    if (r.ok !== true) recentSends.delete(key);
+    return r;
+  } catch (e) {
+    recentSends.delete(key);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }
 async function webContributeOnce(input) {
   const wanted = toSlash(String(input.path ?? ""));
   const it = (await localItems()).find((x) => x.path === wanted);
   if (!it) return { ok: false, error: "M\u1EE5c n\xE0y kh\xF4ng n\u1EB1m trong danh s\xE1ch qu\xE9t tr\xEAn m\xE1y. T\u1EA3i l\u1EA1i trang r\u1ED3i th\u1EED l\u1EA1i." };
-  if (it.shared) return { ok: false, error: "M\u1EE5c n\xE0y \u0111\xE3 c\xF3 trong kho chung." };
+  let diff = null;
+  let sharedAuthor = "";
+  let expectTree;
+  if (it.shared) {
+    if (!input.update || it.kind !== "skill") return { ok: false, error: "M\u1EE5c n\xE0y \u0111\xE3 c\xF3 trong kho chung." };
+    const shared = await sharedSkills();
+    if (!shared || !it.state) return { ok: false, error: "Ch\u01B0a so \u0111\u01B0\u1EE3c v\u1EDBi kho chung. T\u1EA3i l\u1EA1i trang r\u1ED3i th\u1EED l\u1EA1i." };
+    if (it.state === "same") return { ok: false, error: "B\u1EA3n tr\xEAn m\xE1y gi\u1ED1ng h\u1EC7t b\u1EA3n trong kho chung, kh\xF4ng c\xF3 g\xEC \u0111\u1EC3 g\u1EEDi." };
+    if (it.state === "behind") return { ok: false, error: "B\u1EA3n tr\xEAn m\xE1y l\xE0 b\u1EA3n c\u0169, kho chung \u0111\xE3 c\xF3 b\u1EA3n m\u1EDBi h\u01A1n. V\xE0o tab Skill \u0111\u1EC3 c\u1EADp nh\u1EADt." };
+    diff = diffFiles(contentFiles(it.path), shared[it.name].files);
+    expectTree = shared[it.name].tree;
+    sharedAuthor = await teamAuthor(it.name);
+  }
   let tmp = null;
   try {
     let src = it.path;
-    const author = String(input.author ?? "").trim().slice(0, 80);
+    const author = sharedAuthor || String(input.author ?? "").trim().slice(0, 80);
     if (it.kind === "skill") {
-      const text = readFileSync3(join4(src, "SKILL.md"), "utf8");
-      const fixed = patchFrontMatter(text, it.name, author);
+      const text = readFileSync4(join5(src, "SKILL.md"), "utf8");
+      const fixed = patchFrontMatter(text, it.name, author, sharedAuthor !== "");
       if (fixed !== text) {
-        tmp = mkdtempSync2(join4(tmpdir2(), "team-contrib-"));
-        const dest = join4(tmp, it.name);
+        tmp = mkdtempSync2(join5(tmpdir2(), "team-contrib-"));
+        const dest = join5(tmp, it.name);
         cpSync2(src, dest, { recursive: true });
-        writeFileSync3(join4(dest, "SKILL.md"), fixed);
+        writeFileSync4(join5(dest, "SKILL.md"), fixed);
         src = dest;
       }
     }
     const checked = checkContribution(it.kind, it.name, src);
     const errors = checked.issues.filter((i) => i.level === "error").map((i) => i.message);
     const warnings = checked.issues.filter((i) => i.level === "warning").map((i) => i.message);
-    const base = { ok: true, kind: it.kind, name: it.name, files: checked.files.length, author: checked.author, description: checked.description, errors, warnings };
+    const base = { ok: true, kind: it.kind, name: it.name, files: checked.files.length, author: checked.author, description: checked.description, errors, warnings, ...diff ? { update: true, state: it.state, diff } : {} };
     if (!input.confirm) return { ...base, stage: "check" };
     if (errors.length) return { ...base, ok: false, error: "C\xF2n l\u1ED7i c\u1EA7n s\u1EEDa tr\u01B0\u1EDBc khi g\u1EEDi." };
     const gitS = await gitSession(false);
@@ -1202,14 +1475,17 @@ async function webContributeOnce(input) {
       author: checked.author,
       description: checked.description,
       issues: checked.issues,
-      replace: false,
+      replace: diff !== null,
+      remove: diff?.missing,
+      expectTree,
       s: login.session
     });
+    if (it.kind === "skill") recordSent(it.path);
     return { ...base, stage: "sent", prUrl: r.prUrl, as: login.session.login };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   } finally {
-    if (tmp) rmSync3(tmp, { recursive: true, force: true });
+    if (tmp) rmSync4(tmp, { recursive: true, force: true });
   }
 }
 
@@ -1317,10 +1593,10 @@ async function removeItem(kind, name) {
 
 // server/updater.ts
 import { spawn } from "node:child_process";
-import { homedir as homedir5 } from "node:os";
-import { join as join5 } from "node:path";
+import { homedir as homedir6 } from "node:os";
+import { join as join6 } from "node:path";
 var STARTED_AT = Date.now();
-var OPT_OUT = join5(homedir5(), ".team-skills", "no-auto-update");
+var OPT_OUT = join6(homedir6(), ".team-skills", "no-auto-update");
 function runUpdate() {
   const paseo = findPaseo();
   if (!paseo) return { ok: false, error: "Kh\xF4ng t\xECm th\u1EA5y l\u1EC7nh paseo tr\xEAn m\xE1y n\xE0y (c\xF3 th\u1EC3 kh\xF4ng ch\u1EA1y qua Paseo). H\xE3y d\xF9ng n\xFAt Copy l\u1EDDi nh\u1EDD c\xE0i \u1EDF \u0111\u1EA7u trang." };
@@ -1338,7 +1614,7 @@ function runUpdate() {
 
 // server/http.ts
 var PORT = 47653;
-var FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex"];
+var FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex", "skill-state"];
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set(["https://minhdv-zz.github.io"]);
 var ALLOWED_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1:" + PORT, "localhost:" + PORT]);
 function setCors(req, res) {
@@ -1431,6 +1707,11 @@ async function handle(req, res) {
     }
     return send(res, 200, { ok: true, plugin: "team-skills", features: FEATURES, startedAt: STARTED_AT, owner: await isOwner(), skills, blender });
   }
+  if (req.method === "POST" && path === "/skill-diff") {
+    if (!origin) return send(res, 403, { error: "Origin required" });
+    const body = await readJson(req);
+    return send(res, 200, { ok: true, ...await skillDiff(String(body.name), body.target) });
+  }
   if (req.method === "POST" && path === "/uninstall") {
     if (!origin) return send(res, 403, { error: "Origin required" });
     const body = await readJson(req);
@@ -1495,17 +1776,18 @@ async function handle(req, res) {
     const target = body.target;
     if (!TARGETS.includes(target)) return send(res, 400, { error: "Invalid target" });
     let names;
+    let kept = [];
     if (Array.isArray(body.names)) {
       names = body.names.map((n) => String(n));
     } else if (body.mode === "missing") {
       names = await missingSkills(target);
     } else if (body.mode === "all") {
-      names = await allSkillNames();
+      ({ names, kept } = await allSkillNames(target));
     } else {
       return send(res, 400, { error: "Provide names or mode" });
     }
-    const paths = await installSkills(names, target);
-    return send(res, 200, { ok: true, installed: names, paths });
+    const { paths, backups } = await installSkills(names, target);
+    return send(res, 200, { ok: true, installed: names, paths, backups: backups.map(toSlash), kept });
   }
   return send(res, 404, { error: "Not found" });
 }
@@ -1544,7 +1826,8 @@ var TOOLS = [
         path: { type: "string", description: "Absolute folder path, for skills kept in a project's .claude/skills" },
         dry_run: { type: "boolean" },
         share_confirmed: { type: "boolean" },
-        replace_existing: { type: "boolean" }
+        replace_existing: { type: "boolean", description: "Send an update of an item that is already shared, after the user saw the list of changes" },
+        overwrite_confirmed: { type: "boolean", description: "Only after the user was told the shared copy may be newer and still wants to replace it" }
       },
       required: ["kind"],
       additionalProperties: false

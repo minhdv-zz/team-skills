@@ -1,6 +1,6 @@
 name: Sync listings
 
-# After a merge, regenerate plugin.json / marketplace.json / docs/skills.json and add new addons
+# After a merge, regenerate plugin.json / marketplace.json / docs/skills.json / docs/skill-state.json and add new addons
 # found in team-blender-addons to docs/addons.json. Also runs daily and on demand.
 on:
   push:
@@ -23,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/checkout@v4
         with:
           repository: minhdv-zz/team-blender-addons
@@ -30,16 +32,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Regenerate listings
-        run: python scripts/sync.py --addons _addons/addons
-      - name: Commit changes
+      - name: Regenerate and commit listings
         run: |
           git config user.name "team-skills-bot"
           git config user.email "team-skills-bot@users.noreply.github.com"
-          git add docs/skills.json docs/addons.json .claude-plugin/marketplace.json plugins
-          if git diff --cached --quiet; then
-            echo "No listing changes."
-          else
+          for attempt in 1 2 3 4; do
+            python scripts/sync.py --addons _addons/addons
+            git add docs/skills.json docs/skill-state.json docs/addons.json .claude-plugin/marketplace.json plugins
+            if git diff --cached --quiet; then
+              echo "No listing changes."
+              exit 0
+            fi
             git commit -m "chore: sync listings [skip ci]"
-            git push
-          fi
+            if git push origin HEAD:main; then exit 0; fi
+            # Another merge landed meanwhile: start again from it.
+            git fetch origin main
+            git reset --hard origin/main
+          done
+          exit 1

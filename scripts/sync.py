@@ -4,6 +4,7 @@
   - plugins/<n>/.claude-plugin/plugin.json   created when missing
   - .claude-plugin/marketplace.json          one entry per plugin folder
   - docs/skills.json                         adds missing skills (existing hand-written entries are kept)
+  - docs/skill-state.json                    content fingerprints, so the plugin can tell which copy is newer
   - docs/addons.json                         adds addons found in the addons repo (pass --addons <dir>)
 
 Entries written by hand are never overwritten, only missing ones are added and entries whose
@@ -11,9 +12,11 @@ folder was deleted are removed (link/zip entries for external downloads are alwa
 """
 import argparse
 import ast
+import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -128,6 +131,67 @@ def sync_skills():
     return changed
 
 
+# Same rules as paseo-plugin/server/versions.ts (and walk() in contribute.ts): change both together.
+SKIP_DIRS = {".git", "__pycache__", "node_modules"}
+SKIP_FILES = {".git", "__pycache__", "node_modules", ".DS_Store", "Thumbs.db", "desktop.ini", ".team-skills-base.json"}
+
+
+def skill_files(root):
+    """Fingerprint of every file, ignoring line endings and the name/author lines of SKILL.md."""
+    out = {}
+    for dp, dn, fn in os.walk(root):
+        dn[:] = [d for d in dn if d not in SKIP_DIRS]
+        for f in fn:
+            full = os.path.join(dp, f)
+            if f in SKIP_FILES or f.endswith(".pyc") or os.path.islink(full):
+                continue
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            with open(full, "rb") as fh:
+                data = fh.read()
+            if b"\0" not in data:
+                data = data.replace(b"\r\n", b"\n")
+                m = re.match(rb"---\n([\s\S]*?)\n---", data) if rel == "SKILL.md" else None
+                if m:
+                    head = [x for x in m.group(1).split(b"\n") if not re.match(rb"(?:name|author)[ \t]*:", x)]
+                    data = b"---\n" + b"\n".join(head) + b"\n---" + data[m.end():]
+            out[rel] = hashlib.sha1(data).hexdigest()
+    return out
+
+
+def skill_hash(files):
+    rels = sorted(files, key=lambda r: r.encode("utf-16-be"))
+    return hashlib.sha1("".join(f"{r}\0{files[r]}\n" for r in rels).encode("utf-8")).hexdigest()
+
+
+def git_tree(rel):
+    """Git's id of a committed folder, "" outside a git checkout."""
+    r = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "--quiet", "HEAD:" + rel], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def sync_state():
+    """docs/skill-state.json: the current fingerprints of each skill plus the hash of every earlier version."""
+    path = os.path.join(ROOT, "docs", "skill-state.json")
+    old = load(path, {}).get("skills", {})
+    new = {}
+    for n in sorted(os.listdir(PLUGINS)):
+        src = os.path.join(PLUGINS, n, "skills", n)
+        if not os.path.isfile(os.path.join(src, "SKILL.md")):
+            continue
+        files = skill_files(src)
+        h = skill_hash(files)
+        prev = old.get(n, {})
+        past = list(prev.get("past", []))
+        if prev.get("hash"):
+            past.append(prev["hash"])
+        new[n] = {"hash": h, "tree": git_tree(f"plugins/{n}/skills/{n}"), "files": dict(sorted(files.items())), "past": [p for p in dict.fromkeys(past) if p != h]}
+    if new != old:
+        save(path, {"skills": new})
+        print("updated skill-state.json")
+        return True
+    return False
+
+
 def read_bl_info(init_py):
     try:
         with open(init_py, encoding="utf-8", errors="replace") as f:
@@ -198,6 +262,7 @@ def main():
     ap.add_argument("--addons", help="path to the addons/ folder of the team-blender-addons repo")
     args = ap.parse_args()
     changed = sync_skills()
+    changed = sync_state() or changed
     changed = sync_addons(args.addons) or changed
     print("sync: changes written" if changed else "sync: nothing to do")
     return 0
