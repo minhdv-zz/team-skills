@@ -1,0 +1,19 @@
+[
+  { "query": "Unwrap this tower and pack the UVs for a 2048 atlas", "should_trigger": true },
+  { "query": "Raise the texel density of the gate without changing the model", "should_trigger": true },
+  { "query": "Stack the mirrored left and right planks in UV space", "should_trigger": true },
+  { "query": "The mirrored UVs show red in the overlay, are the normals wrong?", "should_trigger": true },
+  { "query": "Straighten the UV islands of these planks to the grid", "should_trigger": true },
+  { "query": "I hand-edited the UVs, compare them with yours and keep my stacking", "should_trigger": true },
+  { "query": "Tell me if this UV layout is optimal", "should_trigger": true },
+  { "query": "The back of the sail has a bigger UV than the front, swap them", "should_trigger": true },
+  { "query": "No overlap in this scene, flip all the reversed UV faces", "should_trigger": true },
+  { "query": "Some UV islands on the poles are stretched or squeezed too much, fix the heavy ones", "should_trigger": true },
+
+  { "query": "Fix the inverted normals and duplicated parts on this gate mesh", "should_trigger": false, "rationale": "geometry gate - blender-modeling" },
+  { "query": "Add a beveled cube to the scene", "should_trigger": false, "rationale": "modeling" },
+  { "query": "Apply a wood material to the cube", "should_trigger": false, "rationale": "materials" },
+  { "query": "Render the current scene to a PNG", "should_trigger": false, "rationale": "rendering" },
+  { "query": "Export the scene as FBX for Unity", "should_trigger": false, "rationale": "export" },
+  { "query": "Check the bake in Substance Painter and export only the Base Color map", "should_trigger": false, "rationale": "Substance texturing - substance-3d-texturing" }
+]
