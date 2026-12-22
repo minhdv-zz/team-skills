@@ -48,6 +48,11 @@
       "name": "tb-hoidz",
       "source": "./plugins/tb-hoidz",
       "description": "Texture existing Blender game models with palette-strip gradient UV mapping from a concept image. Use only when the user explicitly invokes /tb-hoidz, $tb-hoidz or tb-hoidz. Do not trigger for generic"
+    },
+    {
+      "name": "texturecraft-3d-texturing",
+      "source": "./plugins/texturecraft-3d-texturing",
+      "description": "Texture 3D game assets in TextureCraft (ArtCraft's open-source 3D texture painter, .tcraft projects) through its CLI, JSON control channel or MCP server. Use when the user asks to texture, colour, pa…"
     }
   ]
 }

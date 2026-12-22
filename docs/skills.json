@@ -88,5 +88,12 @@
     "desc": "UV unwrap, atlas-map, project textures, use alpha decals, bake maps/lightmaps, and prepare texture-driven Blender assets for glTF/GLB export. Use whenever the user provides texture packs, texture atl…",
     "needs": [],
     "author": "Snow"
+  },
+  {
+    "name": "texturecraft-3d-texturing",
+    "title": "/texturecraft-3d-texturing",
+    "desc": "Texture 3D game assets in TextureCraft (ArtCraft's open-source 3D texture painter, .tcraft projects) through its CLI, JSON control channel or MCP server. Use when the user asks to texture, colour, pa…",
+    "needs": [],
+    "author": "Snow"
   }
 ]

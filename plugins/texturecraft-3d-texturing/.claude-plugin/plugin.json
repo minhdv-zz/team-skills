@@ -1,0 +1,8 @@
+{
+  "name": "texturecraft-3d-texturing",
+  "description": "Texture 3D game assets in TextureCraft (ArtCraft's open-source 3D texture painter, .tcraft projects) through its CLI, JSON control channel or MCP server. Use when the user asks to texture, colour, pa…",
+  "version": "1.0.0",
+  "author": {
+    "name": "Snow"
+  }
+}
