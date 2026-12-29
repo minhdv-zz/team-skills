@@ -26,6 +26,7 @@ export async function gitSession(requireOwner = true): Promise<Sess | null> {
         resolve(m ? m[1].trim() : "");
       },
     );
+    child.stdin?.on("error", () => {}); // git may exit before reading it
     child.stdin?.end("protocol=https\nhost=github.com\n\n");
   });
   if (!token) return null;

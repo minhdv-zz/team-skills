@@ -43,11 +43,15 @@ def front_matter(path):
     m = re.match(r"^---\r?\n(.*?)\r?\n---", text, re.S)
     out = {}
     if m:
+        key = None
         for line in m.group(1).splitlines():
             kv = re.match(r"^([A-Za-z_][\w-]*)\s*:\s*(.*)$", line)
             if kv:
-                out[kv.group(1)] = kv.group(2).strip().strip("'\"")
-    return out
+                key = kv.group(1)
+                out[key] = re.sub(r"^[>|][-+0-9]*$", "", kv.group(2).strip())  # "description: >": the text is on the indented lines below
+            elif key == "description" and re.match(r"\s+\S", line):
+                out[key] = (out[key] + " " + line.strip()).strip()
+    return {k: v.strip("'\"") for k, v in out.items()}
 
 
 def clip(s, n):

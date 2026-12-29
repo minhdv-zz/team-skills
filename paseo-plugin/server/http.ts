@@ -19,12 +19,13 @@ import { listPending, reviewPr } from "./review";
 import { isOwner, removeItem } from "./remove";
 import { runUpdate, STARTED_AT } from "./updater";
 import { skillDirs } from "./contribute";
+import { scanLink } from "./gitlink";
 import { toSlash } from "./platform";
 import { localItems, runContribute, runListLocal, runLogout, webContribute, type ContributeInput, type WebContributeInput } from "./agent";
 
 export const PORT = 47653;
 /** Capabilities of this plugin build. The web page checks them to detect an outdated plugin on a machine. */
-const FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex", "skill-state", "owner-direct"];
+const FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex", "skill-state", "owner-direct", "git-link"];
 const ALLOWED_ORIGINS = new Set(["https://minhdv-zz.github.io"]);
 const ALLOWED_HOSTS = new Set(["127.0.0.1:" + PORT, "localhost:" + PORT]);
 
@@ -161,6 +162,16 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (req.method === "GET" && path === "/pending") {
     try {
       return send(res, 200, { ok: true, list: await listPending() });
+    } catch (e) {
+      return send(res, 200, { ok: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  if (req.method === "POST" && path === "/git-scan") {
+    if (!origin) return send(res, 403, { error: "Origin required" });
+    const body = await readJson(req);
+    try {
+      return send(res, 200, { ok: true, ...(await scanLink(String(body.url ?? ""))) });
     } catch (e) {
       return send(res, 200, { ok: false, error: e instanceof Error ? e.message : String(e) });
     }

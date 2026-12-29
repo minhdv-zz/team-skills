@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, st
 import { homedir, tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { addonRoots, teamAuthor, teamNames } from "./handlers";
+import { gitItem } from "./gitlink";
 import { gitSession, OWNER, reviewPr } from "./review";
 import { pathKey, toSlash } from "./platform";
 import { contentFiles, contentHash, diffFiles, recordSent, sharedSkills, stateOf, type SkillDiff, type SkillState } from "./versions";
@@ -17,6 +18,7 @@ import {
   ensureSession,
   findAddonSource,
   findSkillSource,
+  frontMatter,
   hashDir,
   listDirs,
   logout,
@@ -71,13 +73,18 @@ export interface LocalItem {
   copies?: string[];
   /** Skills only: how many different versions of this name exist on the machine (shown when > 1). */
   variants?: number;
+  /** Found through a GitHub link (see gitlink.ts): the page it comes from, at a fixed commit. */
+  from?: string;
+  /** With `from`: the GitHub account that owns the repository. */
+  owner?: string;
+  /** With `from`: things to tell the user before sending. */
+  notes?: string[];
 }
 
 function skillInfo(dir: string): { description: string; author: string; version: string } {
   try {
-    const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(dir, "SKILL.md"), "utf8"));
-    const get = (k: string) => new RegExp("^" + k + "[ \t]*:[ \t]*(.*)$", "m").exec(m?.[1] ?? "")?.[1].trim().replace(/^['"]|['"]$/g, "") ?? "";
-    return { description: get("description").slice(0, 200), author: get("author"), version: get("version").slice(0, 40) };
+    const fm = frontMatter(readFileSync(join(dir, "SKILL.md"), "utf8")) ?? {};
+    return { description: (fm.description ?? "").slice(0, 200), author: fm.author ?? "", version: (fm.version ?? "").slice(0, 40) };
   } catch {
     return { description: "", author: "", version: "" };
   }
@@ -374,7 +381,12 @@ export interface WebContributeInput {
   seen?: { local?: string; tree?: string; direct?: boolean };
 }
 
-/** Check, and when confirmed submit, a skill/addon found by the local scan. The page never chooses arbitrary folders. */
+/** An item of the local scan or of a GitHub link that was scanned here. The page never chooses arbitrary folders. */
+async function findItem(path: string): Promise<LocalItem | undefined> {
+  return (await gitItem(path)) ?? (await localItems()).find((x) => x.path === path);
+}
+
+/** Check, and when confirmed submit, a skill/addon returned by findItem(). */
 const recentSends = new Map<string, { at: number; result: Promise<Record<string, unknown>> }>();
 
 export async function webContribute(input: WebContributeInput): Promise<Record<string, unknown>> {
@@ -382,7 +394,13 @@ export async function webContribute(input: WebContributeInput): Promise<Record<s
   // A repeated or retried request for the same item must not open a second Pull Request.
   // The content is part of the key, so a copy edited after sending is a new request.
   const path = toSlash(String(input.path ?? ""));
-  const key = path + "|" + ((await localItems()).find((x) => x.path === path)?.hash ?? "");
+  let found: LocalItem | undefined;
+  try {
+    found = await findItem(path);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+  const key = (found?.from ?? path) + "|" + (found?.hash ?? "");
   const prev = recentSends.get(key);
   if (prev && Date.now() - prev.at < 120_000) return prev.result;
   const result = webContributeOnce(input);
@@ -399,8 +417,14 @@ export async function webContribute(input: WebContributeInput): Promise<Record<s
 
 async function webContributeOnce(input: WebContributeInput): Promise<Record<string, unknown>> {
   const wanted = toSlash(String(input.path ?? ""));
-  const it = (await localItems()).find((x) => x.path === wanted);
-  if (!it) return { ok: false, error: "Mục này không nằm trong danh sách quét trên máy. Tải lại trang rồi thử lại." };
+  let it: LocalItem | undefined;
+  try {
+    it = await findItem(wanted);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+  if (!it) return { ok: false, error: "Mục này không còn trong danh sách đã quét. Tải lại trang (hoặc tìm lại link) rồi thử lại." };
+  const here = it.from ? "Bản ở link này" : "Bản trên máy";
   let diff: SkillDiff | null = null;
   let sharedAuthor = "";
   let expectTree: string | undefined;
@@ -408,8 +432,8 @@ async function webContributeOnce(input: WebContributeInput): Promise<Record<stri
     if (!input.update || it.kind !== "skill") return { ok: false, error: "Mục này đã có trong kho chung." };
     const shared = await sharedSkills();
     if (!shared || !it.state) return { ok: false, error: "Chưa so được với kho chung. Tải lại trang rồi thử lại." };
-    if (it.state === "same") return { ok: false, error: "Bản trên máy giống hệt bản trong kho chung, không có gì để gửi." };
-    if (it.state === "behind") return { ok: false, error: "Bản trên máy là bản cũ, kho chung đã có bản mới hơn. Vào tab Skill để cập nhật." };
+    if (it.state === "same") return { ok: false, error: `${here} giống hệt bản trong kho chung, không có gì để gửi.` };
+    if (it.state === "behind") return { ok: false, error: `${here} là bản cũ, kho chung đã có bản mới hơn.${it.from ? "" : " Vào tab Skill để cập nhật."}` };
     diff = diffFiles(contentFiles(it.path), shared[it.name].files);
     expectTree = shared[it.name].tree;
     sharedAuthor = await teamAuthor(it.name);
@@ -431,7 +455,7 @@ async function webContributeOnce(input: WebContributeInput): Promise<Record<stri
     const errors = checked.issues.filter((i) => i.level === "error").map((i) => i.message);
     // What the automatic check would reject comes first: the page only shows the first few.
     const major = majorIssues(checked.issues);
-    const warnings = [...major, ...checked.issues.filter((i) => i.level === "warning" && i.minor).map((i) => i.message)];
+    const warnings = [...(it.notes ?? []), ...major, ...checked.issues.filter((i) => i.level === "warning" && i.minor).map((i) => i.message)];
     const base = { ok: true, kind: it.kind, name: it.name, files: checked.files.length, author: checked.author, description: checked.description, errors, warnings, ...(diff ? { update: true, state: it.state, diff } : {}) };
 
     // Prefer the GitHub sign-in this machine already uses for git (no code to type); otherwise sign in with a code.
@@ -455,9 +479,10 @@ async function webContributeOnce(input: WebContributeInput): Promise<Record<stri
       replace: diff !== null,
       remove: diff?.missing,
       expectTree,
+      from: it.from,
       s: login.session,
     });
-    if (it.kind === "skill") recordSent(it.path);
+    if (it.kind === "skill" && !it.from) recordSent(it.path);
     const sent = { ...base, stage: "sent", prUrl: r.prUrl, as: login.session.login };
     // Only when the dialog said so, the account really is the owner's, and the automatic check would accept it.
     if (it.kind !== "skill" || !input.seen?.direct || !isOwnerLogin(login.session.login)) return sent;

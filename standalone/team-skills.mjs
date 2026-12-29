@@ -2,9 +2,9 @@
 import { createInterface } from "node:readline";
 
 // server/agent.ts
-import { cpSync as cpSync2, existsSync as existsSync5, mkdtempSync as mkdtempSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, rmSync as rmSync4, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
-import { homedir as homedir5, tmpdir as tmpdir2 } from "node:os";
-import { basename, isAbsolute as isAbsolute2, join as join5, resolve } from "node:path";
+import { cpSync as cpSync2, existsSync as existsSync5, mkdtempSync as mkdtempSync3, readFileSync as readFileSync4, realpathSync as realpathSync3, rmSync as rmSync5, statSync as statSync3, writeFileSync as writeFileSync5 } from "node:fs";
+import { homedir as homedir5, tmpdir as tmpdir3 } from "node:os";
+import { basename as basename2, isAbsolute as isAbsolute2, join as join6, resolve } from "node:path";
 
 // server/handlers.ts
 import { cpSync, existsSync as existsSync4, mkdirSync as mkdirSync3, mkdtempSync, readdirSync as readdirSync3, readFileSync as readFileSync3, realpathSync as realpathSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
@@ -120,10 +120,15 @@ function frontMatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return null;
   const out = {};
+  let key = "";
   for (const line of m[1].split(/\r?\n/)) {
     const kv = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line);
-    if (kv) out[kv[1]] = kv[2].trim().replace(/^['"]|['"]$/g, "");
+    if (kv) {
+      key = kv[1];
+      out[key] = kv[2].trim().replace(/^[>|][-+0-9]*$/, "");
+    } else if (key === "description" && /^\s+\S/.test(line)) out[key] = (out[key] + " " + line.trim()).trim();
   }
+  for (const k of Object.keys(out)) out[k] = out[k].replace(/^['"]|['"]$/g, "");
   return out;
 }
 function addonAuthor(src) {
@@ -244,6 +249,9 @@ function pendingLogin() {
 function currentLogin() {
   return session && session.expiresAt > Date.now() + 6e4 ? session.login : null;
 }
+function currentSession() {
+  return currentLogin() ? session : null;
+}
 async function ghForm(url, params) {
   const res = await fetch(url, {
     method: "POST",
@@ -362,8 +370,8 @@ async function submitContribution(opts) {
     throw new Error(`'${name}' \u0111\xE3 c\xF3 trong kho chung. N\u1EBFu mu\u1ED1n g\u1EEDi b\u1EA3n c\u1EADp nh\u1EADt, h\xE3y g\u1ECDi l\u1EA1i v\u1EDBi replace_existing=true.`);
   }
   if (exists && opts.expectTree) {
-    const parent = basePath.slice(0, basePath.lastIndexOf("/"));
-    const list = must(await api(s, "GET", `/repos/${upstream}/contents/${parent}?ref=${encodeURIComponent(defaultBranch)}`), "\u0110\u1ECDc b\u1EA3n \u0111ang c\xF3 trong kho");
+    const parent2 = basePath.slice(0, basePath.lastIndexOf("/"));
+    const list = must(await api(s, "GET", `/repos/${upstream}/contents/${parent2}?ref=${encodeURIComponent(defaultBranch)}`), "\u0110\u1ECDc b\u1EA3n \u0111ang c\xF3 trong kho");
     const now = Array.isArray(list) ? list.find((e) => e.name === name)?.sha : void 0;
     if (now !== opts.expectTree) {
       throw new Error("Kho chung v\u1EEBa c\xF3 thay \u0111\u1ED5i \u1EDF skill n\xE0y. Ch\u1EDD 1-2 ph\xFAt, t\u1EA3i l\u1EA1i trang r\u1ED3i xem l\u1EA1i tr\u01B0\u1EDBc khi g\u1EEDi.");
@@ -422,6 +430,7 @@ async function submitContribution(opts) {
     `**T\xEAn:** \`${name}\``,
     `**T\xE1c gi\u1EA3 khai b\xE1o:** ${author}`,
     `**T\xE0i kho\u1EA3n GitHub g\u1EEDi:** [${s.login}](https://github.com/${s.login})`,
+    opts.from ? `**L\u1EA5y t\u1EEB link:** ${opts.from}` : "",
     description ? `**M\xF4 t\u1EA3:** ${description}` : "",
     exists ? "**C\u1EADp nh\u1EADt** m\u1EE5c \u0111\xE3 c\xF3 trong kho chung." : "",
     `**File:** ${files.length}`,
@@ -1103,6 +1112,11 @@ async function uninstallAddons(names, version) {
   return { paths, via: live ? "blender" : "files" };
 }
 
+// server/gitlink.ts
+import { mkdirSync as mkdirSync4, mkdtempSync as mkdtempSync2, readdirSync as readdirSync4, rmSync as rmSync4, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { tmpdir as tmpdir2 } from "node:os";
+import { basename, dirname as dirname2, join as join5 } from "node:path";
+
 // server/review.ts
 import { execFile as execFile2 } from "node:child_process";
 var OWNER = "minhdv-zz";
@@ -1119,6 +1133,8 @@ async function gitSession(requireOwner = true) {
         resolve2(m ? m[1].trim() : "");
       }
     );
+    child.stdin?.on("error", () => {
+    });
     child.stdin?.end("protocol=https\nhost=github.com\n\n");
   });
   if (!token) return null;
@@ -1213,13 +1229,206 @@ function clearPendingCache() {
   cache2 = null;
 }
 
+// server/gitlink.ts
+var MAX_ITEMS = 100;
+var MAX_PACKAGES = 60;
+var KEEP_MS = 60 * 6e4;
+var sources = /* @__PURE__ */ new Map();
+function parseLink(input) {
+  const bad = new Error("Link kh\xF4ng \u0111\xFAng. D\xE1n link GitHub d\u1EA1ng https://github.com/ten/repo (ho\u1EB7c link t\u1EDBi th\u01B0 m\u1EE5c skill trong repo).");
+  const s = input.trim().replace(/^(?:git\+)?(?:ssh:\/\/)?git@github\.com[:/]/i, "https://github.com/").replace(/^git\+/i, "").replace(/^(?=(?:www\.)?github\.com\/)/i, "https://");
+  let url;
+  let seg;
+  try {
+    url = new URL(s);
+    seg = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  } catch {
+    throw bad;
+  }
+  const host = url.hostname.toLowerCase();
+  if (host === "raw.githubusercontent.com") seg.splice(2, 0, "raw");
+  else if (host !== "github.com" && host !== "www.github.com") throw new Error("Hi\u1EC7n ch\u1EC9 nh\u1EADn link GitHub (github.com).");
+  const owner = seg[0] ?? "";
+  const repo = (seg[1] ?? "").replace(/\.git$/i, "");
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo) || /^\.+$/.test(repo)) throw bad;
+  const kind = seg[2];
+  let rest = kind === "tree" || kind === "blob" || kind === "raw" || kind === "commit" ? seg.slice(3) : [];
+  if (rest[0] === "refs" && (rest[1] === "heads" || rest[1] === "tags")) rest = rest.slice(2);
+  return { owner, repo, rest, file: kind === "blob" || kind === "raw" };
+}
+var timeout = (ms) => AbortSignal.timeout(ms);
+var get = (url, headers = {}) => fetch(url, { headers: { "User-Agent": "team-skills-plugin", ...headers }, signal: timeout(6e4) });
+async function apiGet(path, accept) {
+  const url = "https://api.github.com" + path;
+  const r = await get(url, { Accept: accept });
+  if (r.status !== 403 && r.status !== 429) return r;
+  const s = currentSession() ?? await gitSession(false).catch(() => null);
+  const again = s ? await get(url, { Accept: accept, Authorization: "Bearer " + s.token }) : r;
+  if (again.status === 403 || again.status === 429) throw new Error("GitHub \u0111ang gi\u1EDBi h\u1EA1n l\u01B0\u1EE3t \u0111\u1ECDc t\u1EA1m th\u1EDDi. Th\u1EED l\u1EA1i sau v\xE0i ch\u1EE5c ph\xFAt.");
+  return again;
+}
+async function resolveLink(l) {
+  for (let n = l.rest.length ? 1 : 0; n <= Math.min(l.rest.length, 6); n++) {
+    const ref = n ? l.rest.slice(0, n).join("/") : "HEAD";
+    const r = await apiGet(`/repos/${l.owner}/${l.repo}/commits/${encodeURIComponent(ref)}`, "application/vnd.github.sha");
+    const text = (await r.text()).trim();
+    if (r.status === 200 && /^[0-9a-f]{40,64}$/.test(text)) {
+      const path = l.rest.slice(n);
+      return { sha: text, sub: (l.file ? path.slice(0, -1) : path).join("/") };
+    }
+    if (r.status === 404) throw new Error(`Kh\xF4ng th\u1EA5y repo ${l.owner}/${l.repo}. Link sai, ho\u1EB7c repo \u0111ang \u0111\u1EC3 ri\xEAng t\u01B0 (ch\u1EC9 nh\u1EADn repo c\xF4ng khai).`);
+    if (r.status === 409) throw new Error("Repo n\xE0y \u0111ang tr\u1ED1ng.");
+    if (r.status !== 422) throw new Error(`Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c repo (HTTP ${r.status}).`);
+  }
+  throw new Error("Kh\xF4ng th\u1EA5y nh\xE1nh ho\u1EB7c th\u01B0 m\u1EE5c trong link n\xE0y. M\u1EDF l\u1EA1i link tr\xEAn tr\xECnh duy\u1EC7t \u0111\u1EC3 ki\u1EC3m tra.");
+}
+var parent = (p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+var inside = (p, dir) => dir === "" || p === dir || p.startsWith(dir + "/");
+var isFile = (t) => t.type === "blob" && t.mode !== "120000";
+var ignored = (p) => p.split("/").some((s) => s === ".git" || s === "node_modules" || s === "__pycache__");
+var encodePath = (p) => p.split("/").map(encodeURIComponent).join("/");
+var cleanName = (s) => s.trim().replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^[-_]+|-+$/g, "").slice(0, 64);
+async function rawFile(raw, path) {
+  const r = await get(raw + encodePath(path));
+  if (!r.ok) throw new Error(`Kh\xF4ng t\u1EA3i \u0111\u01B0\u1EE3c ${path} (HTTP ${r.status}). Repo ph\u1EA3i \u0111\u1EC3 c\xF4ng khai.`);
+  return Buffer.from(await r.arrayBuffer());
+}
+function dropOld() {
+  for (const [path, s] of sources) {
+    if (Date.now() - s.at < KEEP_MS) continue;
+    sources.delete(path);
+  }
+  try {
+    for (const d of readdirSync4(tmpdir2())) {
+      if (!/^team-git-[A-Za-z0-9]{6}$/.test(d)) continue;
+      const dir = join5(tmpdir2(), d);
+      if (Date.now() - statSync2(dir).mtimeMs >= KEEP_MS) rmSync4(dir, { recursive: true, force: true });
+    }
+  } catch {
+  }
+}
+async function scanLink(input) {
+  dropOld();
+  const link = parseLink(input);
+  const { sha: sha2, sub } = await resolveLink(link);
+  const full = `${link.owner}/${link.repo}`;
+  const res = await apiGet(`/repos/${full}/git/trees/${sha2}?recursive=1`, "application/vnd.github+json");
+  if (!res.ok) throw new Error(`Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c danh s\xE1ch file c\u1EE7a repo (HTTP ${res.status}).`);
+  const listing = await res.json();
+  if (listing.truncated) throw new Error("Repo n\xE0y qu\xE1 l\u1EDBn, GitHub kh\xF4ng tr\u1EA3 \u0111\u1EE7 danh s\xE1ch file. H\xE3y t\u1EA3i skill v\u1EC1 m\xE1y r\u1ED3i \u0111\xF3ng g\xF3p t\u1EEB danh s\xE1ch \u1EDF tr\xEAn.");
+  const tree = listing.tree.filter((t) => !ignored(t.path));
+  if (sub && !tree.some((t) => t.path === sub)) throw new Error(`Kh\xF4ng th\u1EA5y th\u01B0 m\u1EE5c ${sub} trong ${full}.`);
+  const raw = `https://raw.githubusercontent.com/${full}/${sha2}/`;
+  const dirsWith = (file) => tree.filter((t) => isFile(t) && basename(t.path) === file).map((t) => parent(t.path));
+  const allSkills = dirsWith("SKILL.md");
+  let skills = allSkills.filter((d) => inside(d, sub));
+  const manifests = dirsWith("blender_manifest.toml");
+  const packages = new Set(dirsWith("__init__.py"));
+  const addons = new Set(manifests.filter((d) => inside(d, sub)));
+  const maybe = [...packages].filter((d) => inside(d, sub) && !addons.has(d) && (d === "" || !packages.has(parent(d))));
+  await pool(maybe.slice(0, MAX_PACKAGES), 8, async (d) => {
+    if (/\bbl_info\b/.test((await rawFile(raw, d ? d + "/__init__.py" : "__init__.py")).toString("utf8"))) addons.add(d);
+  });
+  const topAddons = [...addons].filter((d) => ![...addons].some((o) => o !== d && inside(d, o)));
+  if (!skills.length && !topAddons.length) skills = allSkills.filter((d) => inside(sub, d)).sort((a, b) => b.length - a.length).slice(0, 1);
+  const treeSha = new Map(tree.filter((t) => t.type === "tree").map((t) => [t.path, t.sha]));
+  const seen = /* @__PURE__ */ new Set();
+  const found = [...skills.sort().map((dir) => ({ kind: "skill", dir })), ...topAddons.sort().map((dir) => ({ kind: "addon", dir }))].filter((f) => {
+    const key = f.kind + "|" + basename(f.dir) + "|" + (treeSha.get(f.dir) ?? f.dir);
+    return !seen.has(key) && !!seen.add(key);
+  });
+  if (!found.length) {
+    throw new Error(`Kh\xF4ng th\u1EA5y skill (file SKILL.md) hay addon Blender n\xE0o trong ${sub ? `th\u01B0 m\u1EE5c ${sub} c\u1EE7a ` : ""}${full}. Addon ch\u1EC9 c\xF3 m\u1ED9t file .py ch\u01B0a \u0111\u01B0\u1EE3c h\u1ED7 tr\u1EE3.`);
+  }
+  const team = await teamNames();
+  const shown = found.slice(0, MAX_ITEMS);
+  const items = new Array(shown.length);
+  const base = mkdtempSync2(join5(tmpdir2(), "team-git-"));
+  const at = Date.now();
+  await pool([...shown.keys()], 8, async (i) => {
+    const { kind, dir } = shown[i];
+    const fm = kind === "skill" ? frontMatter((await rawFile(raw, dir ? dir + "/SKILL.md" : "SKILL.md")).toString("utf8")) ?? {} : {};
+    let name = basename(dir);
+    if (!NAME_RE.test(name)) name = [fm.name ?? "", cleanName(name), cleanName(link.repo)].find((n) => NAME_RE.test(n)) ?? "skill-moi";
+    if (kind === "addon") name = name.replace(/-/g, "_");
+    const path = join5(base, String(i), name);
+    const under = tree.filter((t) => t.type !== "tree" && inside(t.path, dir));
+    const skipped = under.filter((t) => !isFile(t)).map((t) => t.path);
+    const item = {
+      kind,
+      name,
+      path: toSlash(path),
+      description: (fm.description ?? "").slice(0, 200),
+      author: fm.author ?? "",
+      version: (fm.version ?? "").slice(0, 40),
+      shared: kind === "skill" ? team.skills.has(name) : team.addons.has(name),
+      source: dir || "(th\u01B0 m\u1EE5c g\u1ED1c c\u1EE7a repo)",
+      from: `https://github.com/${full}/tree/${sha2}${dir ? "/" + encodePath(dir) : ""}`,
+      owner: link.owner,
+      notes: skipped.length ? [`B\u1ECF qua ${skipped.length} m\u1EE5c l\xE0 li\xEAn k\u1EBFt t\u1EDBi n\u01A1i kh\xE1c: ${skipped.slice(0, 3).join(", ")}${skipped.length > 3 ? ", ..." : ""}.`] : []
+    };
+    sources.set(item.path, {
+      item,
+      at,
+      raw,
+      files: under.filter(isFile).map((t) => ({ path: t.path, rel: dir ? t.path.slice(dir.length + 1) : t.path, size: t.size ?? 0 }))
+    });
+    items[i] = item;
+  });
+  return { repo: full, total: found.length, items, partial: maybe.length > MAX_PACKAGES };
+}
+var badName = (p) => p === "" || /[<>:"|?*\\\x00-\x1f]|[. ]$/.test(p) || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(p);
+async function download(s) {
+  const total = s.files.reduce((n, f) => n + f.size, 0);
+  if (s.files.length > MAX_FILES) throw new Error(`Th\u01B0 m\u1EE5c n\xE0y c\xF3 ${s.files.length} file, v\u01B0\u1EE3t gi\u1EDBi h\u1EA1n ${MAX_FILES}.`);
+  if (total > MAX_TOTAL) throw new Error(`Th\u01B0 m\u1EE5c n\xE0y n\u1EB7ng ${(total / 1e6).toFixed(1)} MB, v\u01B0\u1EE3t gi\u1EDBi h\u1EA1n ${MAX_TOTAL / 1024 / 1024} MB.`);
+  const odd = s.files.find((f) => f.rel.split("/").some(badName));
+  if (odd) throw new Error(`T\xEAn file kh\xF4ng d\xF9ng \u0111\u01B0\u1EE3c tr\xEAn Windows: ${odd.path}`);
+  const lower = /* @__PURE__ */ new Map();
+  for (const f of s.files) {
+    const twin = lower.get(f.rel.toLowerCase());
+    if (twin) throw new Error(`Hai file ch\u1EC9 kh\xE1c nhau ch\u1EEF hoa/th\u01B0\u1EDDng, Windows v\xE0 macOS kh\xF4ng ch\u1EE9a \u0111\u01B0\u1EE3c c\u1EA3 hai: ${twin}, ${f.rel}`);
+    lower.set(f.rel.toLowerCase(), f.rel);
+  }
+  const { item } = s;
+  rmSync4(item.path, { recursive: true, force: true });
+  const lfs = [];
+  await pool(s.files, 8, async (f) => {
+    const data = await rawFile(s.raw, f.path);
+    if (data.length < 300 && data.toString("latin1").startsWith("version https://git-lfs")) lfs.push(f.rel);
+    const abs = join5(item.path, f.rel);
+    mkdirSync4(dirname2(abs), { recursive: true });
+    writeFileSync4(abs, data);
+  });
+  if (lfs.length) throw new Error(`Repo n\xE0y l\u01B0u file l\u1EDBn b\u1EB1ng Git LFS n\xEAn kh\xF4ng l\u1EA5y \u0111\u01B0\u1EE3c n\u1ED9i dung th\u1EADt: ${lfs.slice(0, 3).join(", ")}. H\xE3y t\u1EA3i v\u1EC1 m\xE1y r\u1ED3i \u0111\xF3ng g\xF3p t\u1EEB danh s\xE1ch \u1EDF tr\xEAn.`);
+  item.hash = hashDir(item.path);
+}
+async function gitItem(path) {
+  const s = sources.get(path);
+  if (!s) return void 0;
+  s.ready ??= download(s);
+  try {
+    await s.ready;
+  } catch (e) {
+    s.ready = void 0;
+    throw e;
+  }
+  const { item } = s;
+  if (item.kind === "skill" && item.shared) {
+    const shared = await sharedSkills();
+    const now = shared && Object.hasOwn(shared, item.name) ? shared[item.name] : void 0;
+    const hash = contentHash(contentFiles(item.path));
+    item.state = !now ? void 0 : hash === now.hash ? "same" : now.past.includes(hash) ? "behind" : "unknown";
+  }
+  return item;
+}
+
 // server/agent.ts
 var reply = (text, isError = false) => ({ text, isError });
 function skillInfo(dir) {
   try {
-    const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync4(join5(dir, "SKILL.md"), "utf8"));
-    const get = (k) => new RegExp("^" + k + "[ 	]*:[ 	]*(.*)$", "m").exec(m?.[1] ?? "")?.[1].trim().replace(/^['"]|['"]$/g, "") ?? "";
-    return { description: get("description").slice(0, 200), author: get("author"), version: get("version").slice(0, 40) };
+    const fm = frontMatter(readFileSync4(join6(dir, "SKILL.md"), "utf8")) ?? {};
+    return { description: (fm.description ?? "").slice(0, 200), author: fm.author ?? "", version: (fm.version ?? "").slice(0, 40) };
   } catch {
     return { description: "", author: "", version: "" };
   }
@@ -1233,8 +1442,8 @@ async function localItems() {
   const seenReal = /* @__PURE__ */ new Set();
   for (const root of skillDirs()) {
     for (const name of listDirs(root)) {
-      const dir = join5(root, name);
-      if (!NAME_RE.test(name) || !existsSync5(join5(dir, "SKILL.md"))) continue;
+      const dir = join6(root, name);
+      if (!NAME_RE.test(name) || !existsSync5(join6(dir, "SKILL.md"))) continue;
       let real = dir;
       try {
         real = realpathSync3(dir);
@@ -1252,7 +1461,7 @@ async function localItems() {
       }
       let mtime = 0;
       try {
-        mtime = statSync2(join5(dir, "SKILL.md")).mtimeMs;
+        mtime = statSync3(join6(dir, "SKILL.md")).mtimeMs;
       } catch {
       }
       const rootSlash = toSlash(root);
@@ -1266,9 +1475,9 @@ async function localItems() {
   for (const list of byName.values()) if (list.length > 1) for (const i of list) i.variants = list.length;
   for (const root of await addonRoots()) {
     for (const name of listDirs(root)) {
-      const dir = join5(root, name);
+      const dir = join6(root, name);
       if (!NAME_RE.test(name) || seen.has("addon:" + name)) continue;
-      if (!existsSync5(join5(dir, "__init__.py")) && !existsSync5(join5(dir, "blender_manifest.toml"))) continue;
+      if (!existsSync5(join6(dir, "__init__.py")) && !existsSync5(join6(dir, "blender_manifest.toml"))) continue;
       seen.add("addon:" + name);
       out.push({ kind: "addon", name, path: toSlash(dir), description: "", author: "", shared: team.addons.has(name) });
     }
@@ -1303,7 +1512,7 @@ async function runListLocal() {
   for (const root of skillDirs()) {
     for (const n of listDirs(root)) {
       skills.set(n, team.skills.has(n));
-      const st = stateOf(join5(root, n), n, shared);
+      const st = stateOf(join6(root, n), n, shared);
       if (st && !note.has(n)) note.set(n, STATE_NOTE[st]);
     }
   }
@@ -1325,7 +1534,7 @@ async function runContribute(input) {
   try {
     return await contributeOnce(input, temps);
   } finally {
-    for (const t of temps) rmSync4(t, { recursive: true, force: true });
+    for (const t of temps) rmSync5(t, { recursive: true, force: true });
   }
 }
 async function contributeOnce(input, temps) {
@@ -1336,9 +1545,9 @@ async function contributeOnce(input, temps) {
   if (input.path) {
     if (!isAbsolute2(input.path)) return reply("path ph\u1EA3i l\xE0 \u0111\u01B0\u1EDDng d\u1EABn tuy\u1EC7t \u0111\u1ED1i t\u1EDBi th\u01B0 m\u1EE5c skill/addon.", true);
     const p = resolve(input.path);
-    if (!existsSync5(p) || !statSync2(p).isDirectory()) return reply(`Kh\xF4ng th\u1EA5y th\u01B0 m\u1EE5c: ${p}`, true);
+    if (!existsSync5(p) || !statSync3(p).isDirectory()) return reply(`Kh\xF4ng th\u1EA5y th\u01B0 m\u1EE5c: ${p}`, true);
     src = p;
-    if (!name) name = basename(p);
+    if (!name) name = basename2(p);
     const ok = kind === "skill" ? existsSync5(resolve(p, "SKILL.md")) : existsSync5(resolve(p, "__init__.py")) || existsSync5(resolve(p, "blender_manifest.toml"));
     if (!ok) {
       return reply(kind === "skill" ? "Th\u01B0 m\u1EE5c n\xE0y kh\xF4ng c\xF3 SKILL.md." : "Th\u01B0 m\u1EE5c n\xE0y kh\xF4ng c\xF3 __init__.py ho\u1EB7c blender_manifest.toml.", true);
@@ -1459,25 +1668,34 @@ function patchFrontMatter(text, name, author, forceAuthor = false) {
   return "---" + nl + lines.join(nl) + nl + "---" + text.slice(m[0].length);
 }
 function prepareSkill(src, name, author, forceAuthor) {
-  const text = readFileSync4(join5(src, "SKILL.md"), "utf8");
+  const text = readFileSync4(join6(src, "SKILL.md"), "utf8");
   const fixed = patchFrontMatter(text, name, author, forceAuthor);
   if (fixed === text) return { src, tmp: null };
-  const tmp = mkdtempSync2(join5(tmpdir2(), "team-contrib-"));
-  const dest = join5(tmp, name);
+  const tmp = mkdtempSync3(join6(tmpdir3(), "team-contrib-"));
+  const dest = join6(tmp, name);
   try {
     cpSync2(realpathSync3(src), dest, { recursive: true, dereference: true });
-    writeFileSync4(join5(dest, "SKILL.md"), fixed);
+    writeFileSync5(join6(dest, "SKILL.md"), fixed);
   } catch (e) {
-    rmSync4(tmp, { recursive: true, force: true });
+    rmSync5(tmp, { recursive: true, force: true });
     throw e;
   }
   return { src: dest, tmp };
+}
+async function findItem(path) {
+  return await gitItem(path) ?? (await localItems()).find((x) => x.path === path);
 }
 var recentSends = /* @__PURE__ */ new Map();
 async function webContribute(input) {
   if (!input.confirm) return webContributeOnce(input);
   const path = toSlash(String(input.path ?? ""));
-  const key = path + "|" + ((await localItems()).find((x) => x.path === path)?.hash ?? "");
+  let found;
+  try {
+    found = await findItem(path);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+  const key = (found?.from ?? path) + "|" + (found?.hash ?? "");
   const prev = recentSends.get(key);
   if (prev && Date.now() - prev.at < 12e4) return prev.result;
   const result = webContributeOnce(input);
@@ -1493,8 +1711,14 @@ async function webContribute(input) {
 }
 async function webContributeOnce(input) {
   const wanted = toSlash(String(input.path ?? ""));
-  const it = (await localItems()).find((x) => x.path === wanted);
-  if (!it) return { ok: false, error: "M\u1EE5c n\xE0y kh\xF4ng n\u1EB1m trong danh s\xE1ch qu\xE9t tr\xEAn m\xE1y. T\u1EA3i l\u1EA1i trang r\u1ED3i th\u1EED l\u1EA1i." };
+  let it;
+  try {
+    it = await findItem(wanted);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+  if (!it) return { ok: false, error: "M\u1EE5c n\xE0y kh\xF4ng c\xF2n trong danh s\xE1ch \u0111\xE3 qu\xE9t. T\u1EA3i l\u1EA1i trang (ho\u1EB7c t\xECm l\u1EA1i link) r\u1ED3i th\u1EED l\u1EA1i." };
+  const here = it.from ? "B\u1EA3n \u1EDF link n\xE0y" : "B\u1EA3n tr\xEAn m\xE1y";
   let diff = null;
   let sharedAuthor = "";
   let expectTree;
@@ -1502,8 +1726,8 @@ async function webContributeOnce(input) {
     if (!input.update || it.kind !== "skill") return { ok: false, error: "M\u1EE5c n\xE0y \u0111\xE3 c\xF3 trong kho chung." };
     const shared = await sharedSkills();
     if (!shared || !it.state) return { ok: false, error: "Ch\u01B0a so \u0111\u01B0\u1EE3c v\u1EDBi kho chung. T\u1EA3i l\u1EA1i trang r\u1ED3i th\u1EED l\u1EA1i." };
-    if (it.state === "same") return { ok: false, error: "B\u1EA3n tr\xEAn m\xE1y gi\u1ED1ng h\u1EC7t b\u1EA3n trong kho chung, kh\xF4ng c\xF3 g\xEC \u0111\u1EC3 g\u1EEDi." };
-    if (it.state === "behind") return { ok: false, error: "B\u1EA3n tr\xEAn m\xE1y l\xE0 b\u1EA3n c\u0169, kho chung \u0111\xE3 c\xF3 b\u1EA3n m\u1EDBi h\u01A1n. V\xE0o tab Skill \u0111\u1EC3 c\u1EADp nh\u1EADt." };
+    if (it.state === "same") return { ok: false, error: `${here} gi\u1ED1ng h\u1EC7t b\u1EA3n trong kho chung, kh\xF4ng c\xF3 g\xEC \u0111\u1EC3 g\u1EEDi.` };
+    if (it.state === "behind") return { ok: false, error: `${here} l\xE0 b\u1EA3n c\u0169, kho chung \u0111\xE3 c\xF3 b\u1EA3n m\u1EDBi h\u01A1n.${it.from ? "" : " V\xE0o tab Skill \u0111\u1EC3 c\u1EADp nh\u1EADt."}` };
     diff = diffFiles(contentFiles(it.path), shared[it.name].files);
     expectTree = shared[it.name].tree;
     sharedAuthor = await teamAuthor(it.name);
@@ -1520,7 +1744,7 @@ async function webContributeOnce(input) {
     const checked = checkContribution(it.kind, it.name, src);
     const errors = checked.issues.filter((i) => i.level === "error").map((i) => i.message);
     const major = majorIssues(checked.issues);
-    const warnings = [...major, ...checked.issues.filter((i) => i.level === "warning" && i.minor).map((i) => i.message)];
+    const warnings = [...it.notes ?? [], ...major, ...checked.issues.filter((i) => i.level === "warning" && i.minor).map((i) => i.message)];
     const base = { ok: true, kind: it.kind, name: it.name, files: checked.files.length, author: checked.author, description: checked.description, errors, warnings, ...diff ? { update: true, state: it.state, diff } : {} };
     const gitS = await gitSession(false).catch(() => null);
     if (!input.confirm) {
@@ -1541,9 +1765,10 @@ async function webContributeOnce(input) {
       replace: diff !== null,
       remove: diff?.missing,
       expectTree,
+      from: it.from,
       s: login.session
     });
-    if (it.kind === "skill") recordSent(it.path);
+    if (it.kind === "skill" && !it.from) recordSent(it.path);
     const sent = { ...base, stage: "sent", prUrl: r.prUrl, as: login.session.login };
     if (it.kind !== "skill" || !input.seen?.direct || !isOwnerLogin(login.session.login)) return sent;
     const held = major[0] ?? await publishOwn(r, login.session);
@@ -1551,7 +1776,7 @@ async function webContributeOnce(input) {
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   } finally {
-    if (tmp) rmSync4(tmp, { recursive: true, force: true });
+    if (tmp) rmSync5(tmp, { recursive: true, force: true });
   }
 }
 
@@ -1660,9 +1885,9 @@ async function removeItem(kind, name) {
 // server/updater.ts
 import { spawn } from "node:child_process";
 import { homedir as homedir6 } from "node:os";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 var STARTED_AT = Date.now();
-var OPT_OUT = join6(homedir6(), ".team-skills", "no-auto-update");
+var OPT_OUT = join7(homedir6(), ".team-skills", "no-auto-update");
 function runUpdate() {
   const paseo = findPaseo();
   if (!paseo) return { ok: false, error: "Kh\xF4ng t\xECm th\u1EA5y l\u1EC7nh paseo tr\xEAn m\xE1y n\xE0y (c\xF3 th\u1EC3 kh\xF4ng ch\u1EA1y qua Paseo). H\xE3y d\xF9ng n\xFAt Copy l\u1EDDi nh\u1EDD c\xE0i \u1EDF \u0111\u1EA7u trang." };
@@ -1680,7 +1905,7 @@ function runUpdate() {
 
 // server/http.ts
 var PORT = 47653;
-var FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex", "skill-state", "owner-direct"];
+var FEATURES = ["install", "uninstall", "addons-live", "agent-contribute", "review", "pending", "local-list", "contribute-web", "owner-remove", "self-update", "whoami", "local-variants", "skill-versions", "target-codex", "skill-state", "owner-direct", "git-link"];
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set(["https://minhdv-zz.github.io"]);
 var ALLOWED_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1:" + PORT, "localhost:" + PORT]);
 function setCors(req, res) {
@@ -1797,6 +2022,15 @@ async function handle(req, res) {
   if (req.method === "GET" && path === "/pending") {
     try {
       return send(res, 200, { ok: true, list: await listPending() });
+    } catch (e) {
+      return send(res, 200, { ok: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  if (req.method === "POST" && path === "/git-scan") {
+    if (!origin) return send(res, 403, { error: "Origin required" });
+    const body = await readJson(req);
+    try {
+      return send(res, 200, { ok: true, ...await scanLink(String(body.url ?? "")) });
     } catch (e) {
       return send(res, 200, { ok: false, error: e instanceof Error ? e.message : String(e) });
     }

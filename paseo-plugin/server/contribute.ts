@@ -125,8 +125,8 @@ const SECRET_PATTERNS: [RegExp, string][] = [
   [/\b(?:password|passwd|secret|api[_-]?key|token)\s*[:=]\s*['"][^'"\s]{12,}['"]/i, "hard-coded credential"],
 ];
 
-const MAX_FILES = 600;
-const MAX_TOTAL = 40 * 1024 * 1024;
+export const MAX_FILES = 600;
+export const MAX_TOTAL = 40 * 1024 * 1024;
 
 /** Left in backed-up copies of a skill (see versions.ts). Never part of its content. */
 export const BASE_MARK = ".team-skills-base.json";
@@ -154,14 +154,19 @@ export function walk(root: string): FileEntry[] {
   return out;
 }
 
-function frontMatter(text: string): Record<string, string> | null {
+export function frontMatter(text: string): Record<string, string> | null {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return null;
   const out: Record<string, string> = {};
+  let key = "";
   for (const line of m[1].split(/\r?\n/)) {
     const kv = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line);
-    if (kv) out[kv[1]] = kv[2].trim().replace(/^['"]|['"]$/g, "");
+    if (kv) {
+      key = kv[1];
+      out[key] = kv[2].trim().replace(/^[>|][-+0-9]*$/, ""); // "description: >" puts the text on the indented lines below
+    } else if (key === "description" && /^\s+\S/.test(line)) out[key] = (out[key] + " " + line.trim()).trim();
   }
+  for (const k of Object.keys(out)) out[k] = out[k].replace(/^['"]|['"]$/g, "");
   return out;
 }
 
@@ -325,6 +330,11 @@ export function currentLogin(): string | null {
   return session && session.expiresAt > Date.now() + 60_000 ? session.login : null;
 }
 
+/** The sign-in made with a code on this page, when there is one. */
+export function currentSession(): Session | null {
+  return currentLogin() ? session : null;
+}
+
 async function ghForm(url: string, params: Record<string, string>): Promise<any> {
   const res = await fetch(url, {
     method: "POST",
@@ -437,7 +447,7 @@ function must(r: { status: number; json: any }, what: string): any {
   throw new Error(`${what} thất bại (HTTP ${r.status}): ${String(r.json?.message ?? "").slice(0, 200)}`);
 }
 
-async function pool<T>(items: T[], size: number, fn: (x: T) => Promise<void>): Promise<void> {
+export async function pool<T>(items: T[], size: number, fn: (x: T) => Promise<void>): Promise<void> {
   let i = 0;
   await Promise.all(
     Array.from({ length: Math.min(size, items.length) }, async () => {
@@ -466,6 +476,8 @@ export async function submitContribution(opts: {
   remove?: string[];
   /** Git tree id of the shared folder the user compared with. Stop when the repository has moved on since. */
   expectTree?: string;
+  /** Page the content was taken from, when it was contributed with a GitHub link. */
+  from?: string;
   s: Session;
 }): Promise<SubmitResult> {
   const { kind, name, files, author, description, issues, replace, s } = opts;
@@ -551,6 +563,7 @@ export async function submitContribution(opts: {
     `**Tên:** \`${name}\``,
     `**Tác giả khai báo:** ${author}`,
     `**Tài khoản GitHub gửi:** [${s.login}](https://github.com/${s.login})`,
+    opts.from ? `**Lấy từ link:** ${opts.from}` : "",
     description ? `**Mô tả:** ${description}` : "",
     exists ? "**Cập nhật** mục đã có trong kho chung." : "",
     `**File:** ${files.length}`,

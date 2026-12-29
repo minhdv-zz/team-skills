@@ -323,6 +323,16 @@
       </div>
       <p style="color:var(--mut);margin-top:12px">Chưa có quyền ghi vào repo thì GitHub tự tạo bản sao cho bạn. Hướng dẫn đầy đủ: <a href="https://github.com/minhdv-zz/team-skills/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" style="color:#9d8cff">CONTRIBUTING.md</a></p>
     </details>
+
+    <details class="help" style="margin-top:14px" id="gitBox" open>
+      <summary>Đóng góp bằng link GitHub</summary>
+      <p>Skill hoặc addon đã có sẵn trên GitHub thì dán link vào đây, không cần tải về máy. Nhận link cả repo hoặc link tới đúng thư mục skill, repo phải để công khai.</p>
+      <form id="gForm" style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="gUrl" type="text" inputmode="url" aria-label="Link GitHub" placeholder="https://github.com/ten/repo" autocomplete="off" spellcheck="false" style="flex:1;min-width:260px">
+        <button class="pri" id="gBtn" type="submit">Tìm skill</button>
+      </form>
+      <div id="gList" style="margin-top:10px"></div>
+    </details>
   </div>
   </div>
   </div>
@@ -460,7 +470,7 @@ function toggleStar(key){
 var STATE = null;      // from plugin /status (null = not connected)
 var BUSY = false;
 var TAB = 'skills';
-var NEEDED = ['install','uninstall','addons-live','review','pending','local-list','contribute-web','owner-remove','self-update','skill-state'];
+var NEEDED = ['install','uninstall','addons-live','review','pending','local-list','contribute-web','owner-remove','self-update','skill-state','git-link'];
 function pluginOutdated(){ return !!STATE && NEEDED.some(function(f){ return (STATE.features || []).indexOf(f) < 0; }); }
 var UPDATING = false;
 function waitNew(old){
@@ -1383,6 +1393,49 @@ $('localList').addEventListener('click', function(e){
   var x = LOCAL_ITEMS[Number(b.getAttribute('data-i'))];
   if(x) ctStart(x);
 });
+// Contribute from a GitHub link: the plugin lists what the repository holds, then the same dialog as for local items
+var GIT = {scan:null, busy:false, err:''};
+$('gForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  var url = $('gUrl').value.trim();
+  if(!url || GIT.busy) return;
+  GIT.scan = null; GIT.err = ''; GIT.busy = true; renderGit();
+  (STATE ? Promise.resolve() : refresh().then(function(){   // the tab may have been opened a moment ago
+    loadLocal().then(function(){ if(TAB === 'contrib') renderLocal(); });   // refresh() forgets the scan of this machine
+  })).then(function(){
+    if(!STATE) throw new Error('Chưa kết nối Team Skills trên máy này. Bấm "Copy lời nhờ cài" ở đầu trang để cài, rồi tải lại trang.');
+    if((STATE.features || []).indexOf('git-link') < 0) throw new Error('Team Skills trên máy là bản cũ, chưa đọc được link. Bấm "Cập nhật plugin" ở đầu trang rồi thử lại. Không dùng Paseo thì bấm "Copy lời nhờ cài" để tải bản mới.');
+    return fetch(LOCAL + '/git-scan', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url:url})});
+  }).then(function(r){ return r.json(); })
+    .then(function(j){ if(!j.ok) throw new Error(j.error || 'Không đọc được link.'); GIT.scan = j; })
+    .catch(function(e){ GIT.err = e.message; })
+    .finally(function(){ GIT.busy = false; renderGit(); });
+});
+function renderGit(){
+  $('gBtn').disabled = GIT.busy;
+  if(GIT.busy){ $('gList').innerHTML = '<div class="fine">Đang đọc repo...</div>'; return; }
+  if(GIT.err){ $('gList').innerHTML = '<div class="warnbox">' + esc(GIT.err) + '</div>'; return; }
+  var s = GIT.scan;
+  if(!s){ $('gList').innerHTML = ''; return; }
+  $('gList').innerHTML = '<div class="fine" style="margin:0 0 8px">Thấy ' + s.total + ' mục trong ' + esc(s.repo)
+    + (s.total > s.items.length ? ', đang hiện ' + s.items.length + ' mục đầu. Dán link tới đúng thư mục skill để thấy mục khác.' : '.') + (s.partial ? ' Repo có nhiều gói Python nên có thể còn sót addon: dán link tới đúng thư mục addon nếu không thấy.' : '') + '</div>'
+    + s.items.map(function(x, i){
+      var act = MERGED[x.name] ? '<span class="chip ok">Đã lên kho</span>'
+        : isPendingName(x.name) ? '<span class="chip wait">Đang chờ duyệt</span>'
+        : x.shared && x.kind === 'addon' ? '<span class="chip ok">Đã có trong kho</span>'
+        : x.shared ? '<span class="chip wait" style="margin-right:8px">Kho đã có tên này</span><button data-g="' + i + '">So sánh</button>'
+        : '<button class="pri" data-g="' + i + '">Đóng góp</button>';
+      return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)">'
+        + '<div style="flex:1;min-width:0"><div style="font-weight:600">' + esc(x.name) + (x.kind === 'addon' ? ' <span class="chip" style="font-weight:400">Addon Blender</span>' : '') + '</div>'
+        + (x.description ? '<div class="fine" style="margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.description) + '</div>' : '')
+        + '<div class="fine" style="margin:2px 0 0;font-size:12px;opacity:.75;overflow-wrap:anywhere">Trong repo: <a href="' + esc(x.from) + '" target="_blank" rel="noopener noreferrer" style="color:inherit">' + esc(x.source) + '</a></div>'
+        + '</div><div style="flex:none">' + act + '</div></div>';
+    }).join('');
+}
+$('gList').addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button[data-g]') : null;
+  if(b && GIT.scan) ctStart(GIT.scan.items[Number(b.getAttribute('data-g'))]);
+});
 var CT = {item:null, author:''};
 function ctClose(){ $('ct').classList.remove('on'); CT.item = null; }
 function ctShow(html){ $('ctBody').innerHTML = html; }
@@ -1393,7 +1446,7 @@ function ctPost(extra){
 }
 function ctStart(x){
   CT.item = x;
-  $('ctTitle').textContent = (x.shared ? 'Gửi bản mới: ' : 'Đóng góp: ') + x.name;
+  $('ctTitle').textContent = (x.from && x.shared ? 'So với kho: ' : x.shared ? 'Gửi bản mới: ' : 'Đóng góp: ') + x.name;
   $('ct').classList.add('on');
   ctShow('<div class="fine">Đang kiểm tra...</div>');
   if(!STATE || (STATE.features || []).indexOf('contribute-web') < 0){ ctMsg('Plugin Paseo trên máy là bản cũ. Cập nhật: <code>paseo plugin update team-skills --yes</code> rồi tải lại trang.'); return; }
@@ -1407,7 +1460,7 @@ function ctDiff(j){
   }
   return (differs(j.state) ? '<div class="warnbox" style="margin-bottom:10px">' + (j.state === 'diverged'
       ? '<b>Kho chung cũng đã có bản mới</b> kể từ bản bạn bắt đầu sửa. Gửi bản này sẽ bỏ phần mới đó.'
-      : '<b>Không rõ bản nào mới hơn.</b> Hãy xem danh sách file bên dưới. Chỉ gửi nếu bạn chắc bản trên máy là bản mới.') + '</div>' : '')
+      : '<b>Không rõ bản nào mới hơn.</b> Hãy xem danh sách file bên dưới. Chỉ gửi nếu bạn chắc ' + (CT.item && CT.item.from ? 'bản ở link này' : 'bản trên máy') + ' là bản mới.') + '</div>' : '')
     + '<div class="fine" style="font-size:13.5px;margin-bottom:10px;max-height:220px;overflow:auto;overflow-wrap:anywhere">So với bản trong kho:'
     + part('Thêm', j.diff.added, 'var(--ok)') + part('Sửa', j.diff.changed, '#e3b341') + part('Xóa khỏi kho', j.diff.missing, '#ffb4ac') + '</div>';
 }
@@ -1416,14 +1469,18 @@ function ctRender(j){
   var direct = !!j.direct;   // the owner's own skill: goes live without a separate approval
   CT.seen = j.seen;
   var errs = j.errors.filter(function(m){ return !(needAuthor && m.indexOf("thiếu 'author:'") >= 0); });
+  var git = CT.item && CT.item.from ? CT.item : null;   // from a link: may be someone else's work
   var saved = ''; try{ saved = localStorage.getItem('tt_author') || ''; }catch(e){}
-  var consent = j.kind === 'addon' ? 'Addon này miễn phí và được phép chia sẻ lại. Tôi đồng ý công khai cho cả team.' : 'Tôi đồng ý công khai skill này cho cả team dùng.';
+  if(git) saved = git.owner || '';
+  var consent = j.kind === 'addon' ? 'Addon này miễn phí và được phép chia sẻ lại. Tôi đồng ý công khai cho cả team.' : git ? 'Skill này được phép chia sẻ lại. Tôi đồng ý công khai cho cả team dùng.' : 'Tôi đồng ý công khai skill này cho cả team dùng.';
+  var ask = !direct || !!git;
   ctShow('<div class="meta" style="margin-bottom:10px">' + (j.kind === 'addon' ? 'Addon Blender' : 'Skill') + ' &middot; ' + j.files + ' file' + (j.author ? ' &middot; Tác giả: ' + esc(j.author) : '') + '</div>'
+    + (git ? '<div class="fine" style="font-size:13.5px;margin:0 0 10px">Nội dung lấy từ GitHub sẽ chạy trên máy người cài. <a href="' + esc(git.from) + '" target="_blank" rel="noopener noreferrer" style="color:#9d8cff">Xem nội dung</a> trước khi gửi.</div>' : '')
     + ctDiff(j)
     + (errs.length ? '<div class="warnbox" style="margin-bottom:10px"><b>Cần sửa trước khi gửi:</b><br>' + errs.map(esc).join('<br>') + '</div>' : '')
     + (j.warnings.length ? '<div class="chip wait" style="display:block;border-radius:8px;padding:8px 12px;margin-bottom:10px;white-space:normal"><b>Lưu ý:</b><br>' + j.warnings.slice(0,5).map(esc).join('<br>') + '</div>' : '')
     + (needAuthor ? '<label style="display:block;margin-bottom:10px">Tên tác giả hiển thị (bắt buộc)<br><input id="ctAuthor" value="' + esc(saved) + '" placeholder="Tên của bạn" style="width:100%;margin-top:6px"></label>' : '')
-    + (errs.length ? '' : '<label style="display:' + (direct ? 'none' : 'flex') + ';gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox"' + (direct ? ' checked' : '') + ' id="ctOk" style="margin-top:4px"> <span>' + esc(consent) + '</span></label>')
+    + (errs.length ? '' : '<label style="display:' + (ask ? 'flex' : 'none') + ';gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox"' + (ask ? '' : ' checked') + ' id="ctOk" style="margin-top:4px"> <span>' + esc(consent) + '</span></label>')
     + '<div class="fine">' + (direct ? 'Bạn là chủ kho: bấm là lên thẳng cho cả team, không cần duyệt.'
         : j.owner && j.held ? 'Có mục cần xem lại ở phần Lưu ý, nên bản này sẽ nằm ở tab Chờ duyệt chứ không lên thẳng. Kho là công khai: gửi rồi thì ai cũng đọc được, kể cả khi chưa duyệt.' : 'Gửi xong, chủ repo sẽ duyệt rồi mới ' + (j.diff ? 'thay bản trong kho' : 'hiện cho cả team') + '.') + '</div>'
     + '<div class="row"><button onclick="ctClose()">Hủy</button>' + (errs.length ? '' : '<button class="pri" id="ctSend" disabled>' + (direct ? 'Đẩy lên kho' : 'Gửi để duyệt') + '</button>') + '</div>');
@@ -1434,7 +1491,7 @@ function ctRender(j){
   if(needAuthor) $('ctAuthor').addEventListener('input', upd);
   $('ctSend').addEventListener('click', function(){
     CT.author = needAuthor ? $('ctAuthor').value.trim() : '';
-    if(CT.author){ try{ localStorage.setItem('tt_author', CT.author); }catch(e){} }
+    if(CT.author && !git){ try{ localStorage.setItem('tt_author', CT.author); }catch(e){} }
     ctSendNow();
   });
 }
@@ -1457,8 +1514,8 @@ function ctSendNow(){
     }
     if(!j.ok){ ctMsg(esc(j.error || 'Không gửi được.') + (j.errors && j.errors.length ? '<br>' + j.errors.map(esc).join('<br>') : '')); return; }
     if(j.merged) MERGED[x.name] = Date.now(); else SENT[x.name] = Date.now();
-    renderLocal();
-    if(!j.merged) loadPending().then(function(){ if(TAB === 'contrib') renderLocal(); });
+    renderLocal(); renderGit();
+    if(!j.merged) loadPending().then(function(){ if(TAB === 'contrib'){ renderLocal(); renderGit(); } });
     ctShow('<div class="msg-body">' + (j.merged ? 'Đã lên kho! Sau 1-2 phút cả team thấy bản này.'
         : j.held ? 'Đã gửi nhưng chưa lên thẳng được: ' + esc(j.held) + ' Vào tab Chờ duyệt để xem và duyệt.'
         : 'Đã gửi! Chủ repo sẽ duyệt, được gộp thì cả team thấy trên trang.') + '</div>'

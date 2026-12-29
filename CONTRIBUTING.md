@@ -13,6 +13,15 @@ Ai cũng đóng góp được, cần một tài khoản GitHub. Mọi đóng gó
 
 Tên người đóng góp là tài khoản GitHub bạn đăng nhập. Vẫn cần tài khoản GitHub, và chủ repo duyệt từng Pull Request của người khác.
 
+## Từ link GitHub
+
+Skill hoặc addon đã nằm trên GitHub thì không cần tải về: mở tab **Đóng góp** → mục **Đóng góp bằng link GitHub** → dán link → **Tìm skill** → bấm **Đóng góp** ở mục muốn gửi.
+
+- Nhận link cả repo, link tới một nhánh, hoặc link tới đúng thư mục skill (`https://github.com/ten/repo/tree/main/skills/ten-skill`). Repo phải công khai.
+- Trang tự tìm mọi thư mục có `SKILL.md` và mọi addon Blender (`blender_manifest.toml` hoặc `bl_info`).
+- Nội dung lấy đúng tại commit lúc bấm tìm, link nguồn được ghi trong Pull Request. Repo gốc sửa sau đó thì kho chung không tự đổi theo: dán lại link rồi bấm **So sánh**.
+- Skill của người khác thì chỉ gửi khi giấy phép cho chia sẻ lại, và ghi đúng tên tác giả gốc.
+
 ## Cách thủ công (trên trang web)
 
 Mở https://minhdv-zz.github.io/team-skills/ → tab **Đóng góp** → nhập tên skill → bấm **Tạo SKILL.md trên GitHub**.
