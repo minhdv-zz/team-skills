@@ -19,14 +19,14 @@
     pick() { const t = ac.currentTime; step = t - lastPick < 0.5 ? Math.min(step + 1, 7) : 0; lastPick = t; tone(SCALE[step], 0.22, 0.12); },
     hit() { noise(0.06, 0.22, 900 + Math.random() * 500); }, die() { tone(300, 0.16, 0.12, 'sine', 110); }, boom() { noise(0.35, 0.5, 260); tone(120, 0.3, 0.3, 'sine', 45); },
     level() { [0, 2, 4, 5].forEach((n, i) => tone(SCALE[n], 0.3, 0.14, 'triangle', 0, i * 0.07)); }, card() { tone(392, 0.12, 0.18, 'sine', 700); noise(0.05, 0.15, 1800); },
-    jar() { noise(0.18, 0.5, 2400); noise(0.1, 0.4, 1200, 0.04); }, dash() { noise(0.3, 0.3, 700); },
+    jar() { noise(0.18, 0.5, 2400); noise(0.1, 0.4, 1200, 0.04); }, dash() { noise(0.3, 0.3, 700); }, wave() { noise(0.45, 0.4, 500); tone(300, 0.4, 0.16, 'sine', 620); },
     drum() { for (const t of [0, 0.28, 0.56, 0.7, 0.84]) { tone(130, 0.3, 0.55, 'sine', 55, t); noise(0.05, 0.2, 500, t); } },
     stall() { [0, 3, 5, 7].forEach((n, i) => tone(SCALE[n], 0.4, 0.14, 'triangle', 0, i * 0.09)); }, wet() { tone(700, 0.12, 0.08, 'sine', 240); },
     stray() { tone(660, 0.12, 0.16, 'triangle', 990); tone(990, 0.16, 0.12, 'triangle', 0, 0.09); }, pig() { tone(520, 0.12, 0.2, 'sawtooth', 900); [3, 5, 7].forEach((n, i) => tone(SCALE[n], 0.3, 0.14, 'triangle', 0, 0.1 + i * 0.06)); }, gift() { [1, 3, 5].forEach((n, i) => tone(SCALE[n], 0.25, 0.14, 'triangle', 0, i * 0.06)); },
     item() { noise(0.4, 0.5, 900); tone(260, 0.3, 0.2, 'sine', 700); }, boss() { tone(70, 1.2, 0.5, 'sawtooth', 45); noise(1, 0.35, 300); },
     win() { [0, 2, 3, 4, 5, 7].forEach((n, i) => tone(SCALE[n], 0.55, 0.18, 'triangle', 0, i * 0.12)); S.drum(); }, lose() { [5, 4, 2, 0].forEach((n, i) => tone(SCALE[n] / 2, 0.5, 0.18, 'triangle', 0, i * 0.17)); },
   };
-  const GAP = { hit: 0.07, die: 0.06, pick: 0.045, boom: 0.12, wet: 0.35 };
+  const GAP = { hit: 0.07, die: 0.06, pick: 0.045, boom: 0.12, dash: 0.1, wave: 0.1, wet: 0.35 };
   root.THS = {
     wake, play(k) { if (!ac || !on || ac.state !== 'running') return; const t = ac.currentTime; if (last[k] && t - last[k] < (GAP[k] || 0)) return; last[k] = t; S[k](); },
     get on() { return on; }, set on(v) { on = v; if (out) out.gain.value = v ? 0.5 : 0; },

@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#2c1440">
-<meta name="description" content="Dẫn đàn tò he chạy nước lụt, nhặt bột nặn thêm quân, là đàn cuối cùng còn khô thì thắng.">
+<link rel="icon" href="data:,">
+<meta name="description" content="Chọn một con tò he, chạy nước lụt, nhặt bột cho to khỏe và là người cuối cùng còn khô.">
 <title>Tò He Chạy Lụt</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <canvas id="gl" aria-hidden="true"></canvas>
@@ -25,20 +26,24 @@
   <div id="say" role="status"></div>
   <div id="cards" aria-label="Chọn một thẻ"></div>
   <section id="mine">
-    <div id="troop"></div>
+    <div id="ups"></div>
+    <div id="hp"><i></i><b></b></div>
     <div id="lvl"><i></i><b></b></div>
+    <img id="who" alt="">
   </section>
   <div id="acts">
-    <button id="bAuto" aria-pressed="false" title="Đàn tự chạy, tự chọn thẻ (T)">Tự chạy</button>
+    <button id="bAuto" aria-pressed="false" title="Máy chạy và chọn thẻ giúp (T)">Tự chạy</button>
     <button id="bItem" title="Dùng đồ (E)" disabled><svg viewBox="0 0 24 24"><path d=""/></svg><span></span><kbd>E</kbd><em></em></button>
-    <button id="bDash" title="Lướt nhanh một đoạn (phím cách)"><i></i><span>Lướt</span></button>
+    <button id="bDash"><i></i><span></span></button>
   </div>
 </div>
 
 <div id="menu" class="cover">
   <div class="sheet">
-    <h1>Tò He<br>Chạy Lụt</h1>
-    <p class="lead">Nước đang dâng, bột gặp nước là tan. Dẫn đàn tò he chạy vào chỗ khô, nhặt bột nặn thêm quân. Đàn cuối cùng còn lại thì thắng.</p>
+    <h1>Tò He Chạy Lụt</h1>
+    <p class="lead">Nước đang dâng, bột gặp nước là tan. Chọn một con tò he, nhặt bột cho to khỏe, chạy vào chỗ khô và hạ mười lăm đối thủ. Người cuối cùng còn lại thì thắng.</p>
+    <div id="hero" role="radiogroup" aria-label="Chọn nhân vật"></div>
+    <p id="heroNote"></p>
     <div id="diff" role="radiogroup" aria-label="Độ khó"></div>
     <p id="diffNote"></p>
     <button id="bStart" class="big">Vào trận</button>
@@ -66,13 +71,13 @@
 </div>
 <div id="fail" class="cover" hidden><div class="sheet small"><h2>Máy này chưa bật đồ họa 3D</h2><p>Game cần WebGL. Hãy thử trình duyệt khác, hoặc bật tăng tốc phần cứng trong cài đặt trình duyệt.</p></div></div>
 
-<script src="js/three.min.js?v=7"></script>
-<script src="js/sim.js?v=7"></script>
-<script src="js/ai.js?v=7"></script>
-<script src="js/textures.js?v=7"></script>
-<script src="js/models.js?v=7"></script>
-<script src="js/view.js?v=7"></script>
-<script src="js/sound.js?v=7"></script>
-<script src="js/game.js?v=7"></script>
+<script src="js/three.min.js?v=14"></script>
+<script src="js/sim.js?v=14"></script>
+<script src="js/ai.js?v=14"></script>
+<script src="js/textures.js?v=14"></script>
+<script src="js/models.js?v=14"></script>
+<script src="js/view.js?v=14"></script>
+<script src="js/sound.js?v=14"></script>
+<script src="js/game.js?v=14"></script>
 </body>
 </html>

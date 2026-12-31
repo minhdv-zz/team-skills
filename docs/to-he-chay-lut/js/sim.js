@@ -1,67 +1,86 @@
 // Luật chơi. Không đụng tới hình ảnh, nên chạy được cả trong trình duyệt lẫn trong node (thư mục tests).
-// Muốn cân bằng lại game thì sửa các bảng số ở đầu file này.
+// Mỗi người chơi là một nhân vật tò he duy nhất. Muốn cân bằng lại game thì sửa các bảng số ở đầu file này.
 (function (root) {
   'use strict';
 
-  const MAP_R = 95;        // bán kính đảo, mét
+  const MAP_R = 78;        // bán kính đảo, mét
   const STEP = 1 / 30;     // một bước tính, giây
-  const MAX_UNITS = 44;    // số quân tối đa của một đàn
-  const SPEED = 6.4;       // tốc độ chạy của đàn, mét/giây
-  const GAP = 1.05;        // khoảng cách giữa hai con trong đàn
+  const GAP = 1.05;        // khoảng cách giữa hai con chuột trong một ổ
+  const BODY = 1.5;        // nhân vật to hơn con vật cùng loại đứng làm cảnh bao nhiêu lần
 
-  // cost: "sức" của một con, dùng để so mạnh yếu, tính bột rơi và số quân trên một thẻ.
+  // range của nhân vật tính từ mép người này tới mép người kia; spd là mét/giây.
   const KINDS = {
-    ga:    { name: 'Gà trống', role: 'Nhanh và đông', hp: 70,  atk: 8,  cd: 0.7, range: 1.3, r: 0.46, cost: 1,   pack: 4 },
-    coc:   { name: 'Cóc tía',  role: 'Phun từ xa',           hp: 72,  atk: 18, cd: 1.2, range: 9,   r: 0.48, cost: 1.3, pack: 3, shot: 'spit' },
-    ca:    { name: 'Cá chép',  role: 'Chữa thương, bơi giỏi', hp: 125, atk: 6,  cd: 1.0, range: 8,   r: 0.5,  cost: 2,   pack: 2, shot: 'drop', heal: 11, wet: 0.35 },
-    trau:  { name: 'Trâu',     role: 'Lì đòn, húc cả đám',    hp: 300, atk: 13, cd: 1.2, range: 1.8, r: 0.85, cost: 3,   pack: 1.4, knock: 1.6, sweep: 2.3 },
-    ho:    { name: 'Hổ',       role: 'Nhảy vồ, cắn đau',     hp: 300, atk: 34, cd: 0.9, range: 1.7, r: 0.75, cost: 4,   pack: 1, leap: true },
-    rong:  { name: 'Rồng',     role: 'Phun lửa cả vùng',     hp: 480, atk: 26, cd: 1.7, range: 10,  r: 1.05, cost: 7,   pack: 1, shot: 'fire', splash: 2.7 },
-    chuot: { name: 'Chuột đồng', role: '',                   hp: 40,  atk: 6,  cd: 0.9, range: 1.2, r: 0.45, cost: 0.9, pack: 0 },
-    thuong: { name: 'Thuồng luồng', role: '',                hp: 2600, atk: 24, cd: 1.5, range: 9,  r: 1.7,  cost: 15,  pack: 0, shot: 'wave', splash: 2.6, wet: 0.02 },
+    ga:    { name: 'Gà trống', role: 'Mổ nhanh, chạy nhanh',       hp: 1000, atk: 36, cd: 0.42, range: 1.1, r: 0.46, spd: 7.5 },
+    coc:   { name: 'Cóc tía',  role: 'Phun từ xa, máu mỏng',       hp: 820, atk: 40, cd: 0.75, range: 9,   r: 0.48, spd: 6.9, shot: 'spit' },
+    ca:    { name: 'Cá chép',  role: 'Tự hồi máu, cấp 8 hóa rồng', hp: 900, atk: 30, cd: 0.6,  range: 7.5, r: 0.5,  spd: 7.0, shot: 'drop', wet: 0.5 },
+    trau:  { name: 'Trâu',     role: 'Trâu bò, húc văng địch',     hp: 1420, atk: 56, cd: 0.95, range: 1.3, r: 0.72, spd: 6.7, sweep: 2.6 },
+    ho:    { name: 'Hổ',       role: 'Vồ xa, cắn rất đau',         hp: 1040, atk: 60, cd: 0.8,  range: 1.2, r: 0.66, spd: 7.2 },
+    rong:  { name: 'Rồng',     role: 'Phun lửa cả vùng',           hp: 1000, atk: 44, cd: 0.9,  range: 8,   r: 0.72, spd: 7.1, shot: 'fire', splash: 2.6, wet: 0.5 },
+    chuot: { name: 'Chuột đồng', role: '',  hp: 110,  atk: 14,  cd: 0.9, range: 1.2, r: 0.45, cost: 0.9, spd: 4 },
+    thuong: { name: 'Thuồng luồng', role: '', hp: 4200, atk: 120, cd: 1.5, range: 10, r: 1.7, cost: 15,  spd: 4, shot: 'wave', splash: 3, wet: 0.02 },
+  };
+  const HEROES = ['ga', 'coc', 'ca', 'trau', 'ho'];
+  const EVOLVE = 8;        // cấp cá chép hóa rồng
+
+  // Chiêu riêng của từng con, bấm phím cách. dmg là số lần sức đánh thường.
+  const SKILLS = {
+    ga:   { name: 'Đá xoáy',   role: 'Lao tới, đá trúng mọi thứ trên đường', cd: 5,   reach: 8,  dmg: 2.2, time: 0.3 },
+    coc:  { name: 'Nhảy cóc',  role: 'Nhảy bổng lên, chỗ đáp xuống bị dậm đau và chậm chân', cd: 6.5, reach: 9, dmg: 2, time: 0.55, area: 3.6 },
+    ca:   { name: 'Vẫy đuôi',  role: 'Hồi 18% máu, sóng đẩy văng kẻ đứng gần', cd: 8, reach: 0, dmg: 1.4, time: 0, area: 5.5, heal: 0.18 },
+    trau: { name: 'Húc',       role: 'Húc thẳng một mạch, văng hết ra ngoài', cd: 7,  reach: 12, dmg: 1.7, time: 0.7, knock: 5 },
+    ho:   { name: 'Vồ',        role: 'Nhảy bổ vào đối thủ gần nhất',        cd: 6,   reach: 11, dmg: 2.3, time: 0.42, area: 2.4 },
+    rong: { name: 'Vòng lửa',  role: 'Lửa bùng quanh người, hồi 12% máu',   cd: 8,   reach: 0,  dmg: 2, time: 0, area: 7, heal: 0.12 },
   };
 
-  // Đồ trong giỏ quà. Mỗi đàn cầm tối đa hai món, dùng bằng phím E.
+  // Đồ trong giỏ quà. Mỗi người cầm tối đa hai món, dùng bằng phím E.
   const ITEMS = {
-    phao: { name: 'Pháo đất',  role: 'Ném nổ đàn gần nhất' },
-    quat: { name: 'Quạt mo',   role: 'Thổi văng quân địch' },
-    keo:  { name: 'Kẹo kéo',   role: 'Dính chân các đàn quanh đây' },
+    phao: { name: 'Pháo đất',  role: 'Ném nổ đối thủ gần nhất' },
+    quat: { name: 'Quạt mo',   role: 'Thổi văng mọi kẻ đứng gần' },
+    keo:  { name: 'Kẹo kéo',   role: 'Dính chân mọi kẻ quanh đây' },
     be:   { name: 'Bè chuối',  role: '10 giây không sợ nước' },
   };
-  const BUFF = { drum: 8, raft: 10, stick: 4 };
+  const BUFF = { drum: 8, raft: 10, stick: 3 };
 
+  // Thẻ lên cấp. w là độ hay gặp.
   const UPS = {
-    atk: { name: 'Bột đỏ',      role: 'Cả đàn đánh đau hơn 15%' },
-    hp:  { name: 'Nếp dẻo',     role: 'Cả đàn thêm 18% máu' },
-    spd: { name: 'Que tre dài', role: 'Cả đàn chạy nhanh hơn 7%' },
-    mag: { name: 'Tay dính bột', role: 'Hút bột từ xa hơn' },
-    dry: { name: 'Áo lá chuối', role: 'Nước làm tan chậm hơn 35%' },
+    atk:   { name: 'Bột đỏ',       role: 'Đánh đau hơn 15%',            max: 6, w: 6 },
+    hp:    { name: 'Nếp dẻo',      role: 'Thêm 18% máu',                max: 6, w: 6 },
+    haste: { name: 'Tay thoăn thoắt', role: 'Đánh nhanh hơn 12%',       max: 5, w: 5 },
+    crit:  { name: 'Ớt hiểm',      role: 'Thêm 12% cơ hội đánh đau gấp đôi', max: 4, w: 3.5 },
+    multi: { name: 'Nặn thêm tay', role: 'Mỗi đòn đánh thêm một nhát phụ', max: 2, w: 2.5 },
+    leech: { name: 'Mật mía',      role: 'Đánh trúng thì hồi 7% sát thương', max: 3, w: 3 },
+    armor: { name: 'Mo cau',       role: 'Bớt 9% đòn phải chịu',        max: 4, w: 3.5 },
+    regen: { name: 'Nước gừng',    role: 'Mỗi giây hồi 0,8% máu',       max: 3, w: 3 },
+    cool:  { name: 'Trà đá',       role: 'Chiêu hồi nhanh hơn 14%',     max: 4, w: 3.5 },
+    spd:   { name: 'Guốc mộc',     role: 'Chạy nhanh hơn 5%',           max: 4, w: 3 },
+    mag:   { name: 'Tay dính bột', role: 'Hút bột từ xa hơn',           max: 3, w: 2 },
+    dry:   { name: 'Áo lá chuối',  role: 'Nước làm tan chậm hơn 35%',   max: 3, w: 1.5 },
   };
-  const UP_MAX = { atk: 6, hp: 6, spd: 3, mag: 3, dry: 3 };
 
   // Mỗi đợt lụt: đứng yên bao lâu, dâng trong bao lâu, còn bán kính bao nhiêu, mỗi giây mất mấy phần máu.
   const TIDE = [
-    { wait: 30, move: 24, r: 66, dmg: 0.035 },
-    { wait: 24, move: 20, r: 46, dmg: 0.05 },
-    { wait: 20, move: 18, r: 31, dmg: 0.075 },
-    { wait: 16, move: 15, r: 18, dmg: 0.11 },
-    { wait: 12, move: 14, r: 8,  dmg: 0.16 },
-    { wait: 8,  move: 16, r: 0,  dmg: 0.24 },
+    { wait: 28, move: 22, r: 54, dmg: 0.035 },
+    { wait: 22, move: 18, r: 37, dmg: 0.05 },
+    { wait: 18, move: 16, r: 25, dmg: 0.075 },
+    { wait: 15, move: 14, r: 15, dmg: 0.11 },
+    { wait: 12, move: 13, r: 7,  dmg: 0.16 },
+    { wait: 8,  move: 15, r: 0,  dmg: 0.24 },
   ];
 
+  // income: máy nhặt bột được mấy phần; skill: độ khôn; hit: máy đánh bạn đau mấy phần.
   const LEVELS = {
-    de:  { name: 'Dễ',  income: 0.5,  skill: 0.35, note: 'Máy phản ứng kém, ít bột, ít khi gây sự với bạn trước.' },
-    vua: { name: 'Vừa', income: 0.8,  skill: 0.65,  note: 'Máy nhặt bột ít hơn bạn chút xíu, nhưng biết chọn đàn yếu để đánh.' },
-    kho: { name: 'Khó', income: 1.35, skill: 1.0,  note: 'Máy lớn nhanh hơn bạn và chạy lụt rất khéo.' },
+    de:  { name: 'Dễ',  income: 0.62, skill: 0.4, hit: 0.75,  note: 'Máy phản ứng kém, lớn chậm, đánh bạn nhẹ tay.' },
+    vua: { name: 'Vừa', income: 0.85, skill: 0.65, hit: 0.9,  note: 'Máy lớn chậm hơn bạn chút xíu, nhưng biết chọn kẻ yếu để đánh.' },
+    kho: { name: 'Khó', income: 1.05, skill: 1.0,  hit: 1.0,  note: 'Máy lớn nhanh hơn bạn, né đòn và chạy lụt rất khéo.' },
   };
 
   const NAMES = ['Tí Sún', 'Bà Năm Bột', 'Cu Tèo', 'Ông Kẹ', 'Bé Na', 'Chú Cuội', 'Tám Khoai', 'Cô Ba Nếp', 'Út Lì', 'Mít Ướt', 'Sáu Lúa', 'Bờm', 'Tư Ếch', 'Mợ Hai Tre', 'Bi Ve', 'Cả Ngố'];
-  const COLORS = [0xff3f7a, 0x2d7ff0, 0xffb300, 0x7a45d6, 0x12a86b, 0xe8590c, 0x18b7d4, 0x8a4b2a, 0x8fc31f, 0x3b4a6b, 0x9be3c0, 0xf7f0e3];
+  const COLORS = [0xff3f7a, 0x2d7ff0, 0xffb300, 0x7a45d6, 0x12a86b, 0xe8590c, 0x18b7d4, 0x8a4b2a, 0x8fc31f, 0x3b4a6b, 0x9be3c0, 0xf7f0e3, 0xc21f3a, 0xd98bf0, 0x5f7a1f, 0x9aa6b8];
 
   // Ruộng, đường làng: phần hình dùng để vẽ, phần luật dùng để không đặt nhà hay cây chắn lên đó.
-  const FIELDS = [[-52, -30, 0.3, 4, 3, 11, 8], [44, -44, -0.5, 3, 4, 11, 8], [50, 34, 0.7, 4, 3, 10, 8], [-36, 48, -0.25, 4, 3, 11, 8], [4, -68, 0.05, 3, 2, 12, 8], [-72, 16, 1.3, 3, 2, 10, 8], [8, 27, 0.1, 2, 2, 10, 8]];
-  const ROADS = [[[-95, -4], [-60, -8], [-30, 4], [0, 0], [36, -8], [64, 2], [98, 0]], [[-14, -95], [-20, -50], [-6, -22], [0, 0], [-10, 30], [10, 60], [4, 98]], [[62, 70], [30, 48], [22, 20], [0, 0], [-20, 22], [-60, 40], [-80, 60]]];
-  const YARD = 13;
+  const FIELDS = [[-43, -26, 0.3, 4, 3, 9.4, 6.8], [36, -37, -0.5, 3, 4, 9.4, 6.8], [42, 28, 0.7, 4, 3, 8.6, 6.8], [-30, 40, -0.25, 4, 3, 9.4, 6.8], [3, -56, 0.05, 3, 2, 10, 6.8], [-59, 13, 1.3, 3, 2, 8.6, 6.8], [7, 24, 0.1, 2, 2, 8, 6.4]];
+  const ROADS = [[[-78, -3], [-49, -7], [-25, 3], [0, 0], [30, -7], [52, 2], [81, 0]], [[-11, -78], [-16, -41], [-5, -18], [0, 0], [-8, 25], [8, 49], [3, 81]], [[51, 57], [25, 39], [18, 16], [0, 0], [-16, 18], [-49, 33], [-66, 49]]];
+  const YARD = 12;
   function inField(x, z, pad) {
     for (const [cx, cz, a, nx, nz, w, h] of FIELDS) { const dx = x - cx, dz = z - cz, u = dx * Math.cos(a) + dz * Math.sin(a), v = -dx * Math.sin(a) + dz * Math.cos(a); if (Math.abs(u) < nx * w / 2 + pad && Math.abs(v) < nz * h / 2 + pad) return true; }
     return false;
@@ -82,7 +101,7 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  const need = (lvl) => 6 + lvl * 3;
+  const need = (lvl) => 5 + lvl * 2.5;
   const hyp = Math.hypot;
 
   class Sim {
@@ -93,7 +112,7 @@
       this.level = LEVELS[opt.level] ? opt.level : 'vua';
       this.time = 0; this.uid = 1; this.over = false; this.winner = null;
       this.armies = []; this.camps = []; this.doughs = []; this.jars = []; this.stalls = []; this.blocks = []; this.shots = [];
-      this.strays = []; this.pigs = []; this.gifts = []; this.drums = [];
+      this.cakes = []; this.pigs = []; this.gifts = []; this.drums = [];
       this.events = [];
       this.zone = { x: 0, z: 0, r: MAP_R, phase: 0, moving: false, left: TIDE[0].wait, from: null, next: null };
       this.zone.next = this.pickNext();
@@ -117,18 +136,18 @@
       return true;
     }
     build(opt) {
-      const n = opt.bots == null ? 11 : opt.bots, total = n + 1, off = this.rnd() * 6.28;
-      // Các đàn xuất phát cách đều nhau trên một vòng tròn, cùng số quân, nên không ai được lợi.
-      const names = NAMES.slice().sort(() => this.rnd() - 0.5), starts = [];
+      const n = opt.bots == null ? 15 : opt.bots, total = n + 1, off = this.rnd() * 6.28;
+      // Mọi người xuất phát cách đều nhau trên hai vòng tròn, đều ở cấp 1.
+      const names = NAMES.slice().sort(() => this.rnd() - 0.5), starts = [], bag = [];
+      while (bag.length < total + 5) bag.push(...HEROES.slice().sort(() => this.rnd() - 0.5));
       for (let i = 0; i < total; i++) starts.push(i);
       starts.sort(() => this.rnd() - 0.5);
       for (let i = 0; i < total; i++) {
-        const a = off + (starts[i] / total) * Math.PI * 2, d = MAP_R * (starts[i] % 2 ? 0.8 : 0.56);
+        const a = off + (starts[i] / total) * Math.PI * 2, d = MAP_R * (starts[i] % 2 ? 0.82 : 0.52), k = i === 0 && HEROES.includes(opt.hero) ? opt.hero : bag[i], L = LEVELS[this.level];
         const A = this.army(i === 0 ? (opt.name || 'Bạn') : names[i - 1], COLORS[i % COLORS.length], Math.cos(a) * d, Math.sin(a) * d);
-        A.human = i === 0 && !opt.noHuman;
-        A.skill = A.human ? 1 : LEVELS[this.level].skill; A.income = A.human ? 1 : LEVELS[this.level].income;
-        this.add(A, 'ga', 3); this.add(A, 'coc', 2);
-        this.armies.push(A);
+        A.human = i === 0 && !opt.noHuman; A.face = Math.atan2(-A.x, -A.z);
+        A.skill = A.human ? 1 : L.skill; A.income = A.human ? 1 : L.income; A.hit = opt.noHuman ? 1 : L.hit;
+        this.hero(A, k); this.armies.push(A);
       }
       const away = (p, d) => p && this.armies.every((A) => hyp(A.x - p.x, A.z - p.z) > d);
       const SOLID = { ngoi: 3.3, tranh: 2.9, da: 1.3, ao: 3.5, rom: 1.9, tre: 1.2, chuoi: 0.7 };
@@ -138,30 +157,30 @@
           const house = t === 'ngoi' || t === 'tranh'; this.blocks.push({ x: p.x, z: p.z, r, type: t, rot: house ? (this.rnd() - 0.5) * 1.3 : this.rnd() * 6.28, s: house || t === 'ao' ? 1 : 0.85 + this.rnd() * 0.35 }); break;
         }
       };
-      plant('ngoi', 6, 5); plant('tranh', 7, 5); plant('ao', 5, 5); plant('da', 10, 4.5); plant('rom', 12, 4); plant('tre', 20, 3.5); plant('chuoi', 22, 3);
-      for (let i = 0; i < 9; i++) { const p = this.spot(MAP_R - 14, 5); if (away(p, 16)) this.camp(p.x, p.z, 4 + ((this.rnd() * 5) | 0)); }
-      for (let i = 0; i < 6; i++) this.stall(MAP_R * 0.75);
-      for (let i = 0; i < 44; i++) { const p = this.spot(MAP_R - 6, 2); if (p) this.jars.push({ x: p.x, z: p.z, id: this.uid++ }); }
-      for (let i = 0; i < 6; i++) { const p = this.spot(MAP_R * 0.7, 3); if (away(p, 8)) this.drums.push({ id: this.uid++, x: p.x, z: p.z, cd: 0 }); }
-      for (let i = 0; i < 36; i++) this.stray(MAP_R - 6, 0, 0);
-      for (let i = 0; i < 8; i++) this.pig(MAP_R - 12, 0, 0);
+      plant('ngoi', 5, 5); plant('tranh', 6, 5); plant('ao', 4, 5); plant('da', 8, 4.5); plant('rom', 10, 4); plant('tre', 16, 3.5); plant('chuoi', 18, 3);
+      for (let i = 0; i < 14; i++) { const p = this.spot(MAP_R - 10, 5); if (away(p, 11)) this.camp(p.x, p.z, 3 + ((this.rnd() * 3) | 0)); }
+      for (let i = 0; i < 6; i++) this.stall(MAP_R * 0.75, true);
+      for (let i = 0; i < 40; i++) { const p = this.spot(MAP_R - 6, 2); if (p) this.jars.push({ x: p.x, z: p.z, id: this.uid++ }); }
+      for (let i = 0; i < 5; i++) { const p = this.spot(MAP_R * 0.7, 3); if (away(p, 8)) this.drums.push({ id: this.uid++, x: p.x, z: p.z, cd: 0 }); }
+      for (let i = 0; i < 18; i++) this.cake(MAP_R - 6, 0, 0);
+      for (let i = 0; i < 7; i++) this.pig(MAP_R - 12, 0, 0);
       for (let i = 0; i < 20; i++) this.gift(MAP_R - 8, 0, 0);
-      for (let i = 0; i < 260; i++) this.sow(MAP_R - 4, 0, 0);
+      for (let i = 0; i < 220; i++) this.sow(MAP_R - 4, 0, 0);
     }
     army(name, color, x, z) {
-      return { id: this.uid++, name, color, x, z, px: x, pz: z, dx: 0, dz: 0, face: 0, units: [], lvl: 1, dough: 0, need: need(1), offers: [], offerT: 0,
-        ups: { atk: 0, hp: 0, spd: 0, mag: 0, dry: 0 }, dashT: 0, dashCd: 0, alive: true, kills: 0, rank: 0, power: 0, rad: 2, think: this.rnd() * 0.4, lastHit: null, items: [], drum: 0, raft: 0, stick: 0, wet: false, fight: 0, got: 0 };
+      const ups = {}; for (const k in UPS) ups[k] = 0;
+      return { id: this.uid++, name, color, x, z, px: x, pz: z, dx: 0, dz: 0, face: 0, units: [], me: null, lvl: 1, dough: 0, need: need(1), offers: [], offerT: 0, ups, size: 1,
+        skCd: 0, skMax: 1, mv: null, slow: 0, cast: 0, alive: true, kills: 0, rank: 0, power: 0, rad: 2, think: this.rnd() * 0.4, lastHit: null, items: [], drum: 0, raft: 0, stick: 0, wet: false, fight: 0, foughtT: -9, got: 0, dealt: 0, hit: 1 };
     }
     camp(x, z, n) {
       const A = this.army('Chuột đồng', 0x8d8478, x, z); A.mob = true; A.home = { x, z }; this.add(A, 'chuot', n); this.camps.push(A);
     }
-    stall(r) {
+    stall(r, all) {
       for (let i = 0; i < 20; i++) {
         const n = this.zone.next, a = this.rnd() * 6.28, d = Math.sqrt(this.rnd()) * r;
-        const x = r > 60 ? Math.cos(a) * d : n.x + Math.cos(a) * d, z = r > 60 ? Math.sin(a) * d : n.z + Math.sin(a) * d;
+        const x = all ? Math.cos(a) * d : n.x + Math.cos(a) * d, z = all ? Math.sin(a) * d : n.z + Math.sin(a) * d;
         if (hyp(x, z) < MAP_R - 8 && this.free(x, z, 4)) {
-          const k = ['ga', 'coc', 'ca', 'trau', 'ho'][(this.rnd() * 5) | 0];
-          this.stalls.push({ id: this.uid++, x, z, kind: k, prog: 0, by: null }); return;
+          this.stalls.push({ id: this.uid++, x, z, kind: HEROES[(this.rnd() * 5) | 0], prog: 0, by: null }); return;
         }
       }
     }
@@ -169,10 +188,7 @@
       for (let i = 0; i < 8; i++) { const a = this.rnd() * 6.28, d = Math.sqrt(this.rnd()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (hyp(x, z) < MAP_R - 5 && this.free(x, z, clear)) return { x, z }; }
       return null;
     }
-    stray(r, cx, cz) { // tò he lạc đàn, ai chạm vào trước thì theo người đó
-      const p = this.place(r, cx, cz, 1); if (!p) return; const q = this.rnd(), k = q < 0.42 ? 'ga' : q < 0.76 ? 'coc' : q < 0.9 ? 'ca' : q < 0.97 ? 'trau' : 'ho';
-      this.strays.push({ id: this.uid++, k, x: p.x, z: p.z, px: p.x, pz: p.z, ang: this.rnd() * 6.28, t: this.rnd() * 3, run: 0 });
-    }
+    cake(r, cx, cz) { const p = this.place(r, cx, cz, 1); if (p) this.cakes.push({ id: this.uid++, x: p.x, z: p.z }); } // bánh chưng, ăn vào thì hồi máu
     pig(r, cx, cz) { const p = this.place(r, cx, cz, 1); if (p) this.pigs.push({ id: this.uid++, x: p.x, z: p.z, px: p.x, pz: p.z, ang: this.rnd() * 6.28, t: 0, breath: 2.6, tired: 0, run: 0 }); }
     gift(r, cx, cz) { const p = this.place(r, cx, cz, 1.5); if (p) this.gifts.push({ id: this.uid++, x: p.x, z: p.z }); }
     sow(r, cx, cz) {
@@ -187,98 +203,129 @@
       }
     }
 
-    // ---- quân ----
-    maxHp(A, k) { return KINDS[k].hp * (1 + 0.18 * A.ups.hp); }
-    add(A, k, n) {
-      for (let i = 0; i < n; i++) {
-        const a = this.rnd() * 6.28, d = 0.6 + this.rnd() * A.rad, x = A.x + Math.cos(a) * d, z = A.z + Math.sin(a) * d;
-        A.units.push({ id: this.uid++, k, A, x, z, px: x, pz: z, vx: 0, vz: 0, hp: this.maxHp(A, k), cd: this.rnd() * 0.5, seek: this.rnd() * 0.3, tgt: null, ang: A.face, sx: 0, sz: 0, hit: 0, act: 0, leap: 0, born: this.time, run: 0 });
-      }
-      // Quá đông thì con yếu nhất nhường chỗ.
-      while (A.units.length > MAX_UNITS) {
-        let w = 0;
-        for (let i = 1; i < A.units.length; i++) if (KINDS[A.units[i].k].cost < KINDS[A.units[w].k].cost) w = i;
-        A.units.splice(w, 1);
-      }
+    // ---- nhân vật ----
+    maxHp(A, k) { return KINDS[k].hp * (A.me ? (1 + 0.05 * (A.lvl - 1)) * (1 + 0.18 * A.ups.hp) : 1); }
+    unit(A, k, x, z) { return { id: this.uid++, k, A, x, z, px: x, pz: z, vx: 0, vz: 0, hp: 0, cd: this.rnd() * 0.5, seek: this.rnd() * 0.3, tgt: null, ang: A.face, sx: 0, sz: 0, hit: 0, act: 0, born: this.time, run: 0, lift: 0 }; }
+    hero(A, k) { A.me = this.unit(A, k, A.x, A.z); A.units = [A.me]; A.me.hp = this.maxHp(A, k); A.skMax = this.skillCd(A); this.grow(A); }
+    add(A, k, n) { // chỉ dùng cho chuột và thuồng luồng
+      for (let i = 0; i < n; i++) { const a = this.rnd() * 6.28, d = 0.6 + this.rnd() * A.rad, u = this.unit(A, k, A.x + Math.cos(a) * d, A.z + Math.sin(a) * d); u.hp = this.maxHp(A, k); A.units.push(u); }
       this.arrange(A);
     }
-    arrange(A) {
-      // Con đánh xa đứng giữa, con đánh gần đứng ngoài, xếp theo hình hoa hướng dương.
-      const inner = { ca: 0, coc: 1, rong: 2, ga: 3, ho: 4, trau: 5, chuot: 3, thuong: 3 };
-      const list = A.units.slice().sort((a, b) => inner[a.k] - inner[b.k] || a.id - b.id);
-      let area = 0;
-      list.forEach((u, i) => {
-        const s = KINDS[u.k].r / 0.48; area += s * s;
-        const d = GAP * Math.sqrt(Math.max(0, area - 0.5)) * 0.92, a = i * 2.39996;
-        u.sx = Math.cos(a) * d; u.sz = Math.sin(a) * d;
-      });
-      A.rad = Math.max(1.2, GAP * Math.sqrt(area));
-      let p = 0; for (const u of A.units) p += KINDS[u.k].cost;
-      A.power = p * (1 + 0.09 * A.ups.atk) * (1 + 0.09 * A.ups.hp);
+    arrange(A) { // xếp ổ chuột theo hình hoa hướng dương
+      let area = 0, p = 0;
+      A.units.forEach((u, i) => { const s = KINDS[u.k].r / 0.48; area += s * s; p += KINDS[u.k].cost; const d = GAP * Math.sqrt(Math.max(0, area - 0.5)) * 0.92, a = i * 2.39996; u.sx = Math.cos(a) * d; u.sz = Math.sin(a) * d; });
+      A.rad = Math.max(1.2, GAP * Math.sqrt(area)); A.power = p * 14;
     }
-    speed(A) { return SPEED * (1 + 0.07 * A.ups.spd) * (A.dashT > 0 ? 1.75 : 1) * (A.wet && A.raft <= 0 ? 0.88 : 1) * (A.drum > 0 ? 1.15 : 1) * (A.stick > 0 ? 0.45 : 1); }
-    dash(A) { if (A.alive && A.dashCd <= 0) { A.dashT = 1.4; A.dashCd = 11; this.events.push({ t: 'dash', A }); return true; } return false; }
+    rad(u) { return u.A.me === u ? u.A.rad : KINDS[u.k].r; }
+    atk(A) { return KINDS[A.me.k].atk * (1 + 0.04 * (A.lvl - 1)) * (1 + 0.15 * A.ups.atk) * (A.drum > 0 ? 1.4 : 1); }
+    rate(A) { return KINDS[A.me.k].cd / (1 + 0.12 * A.ups.haste); }
+    skillCd(A) { return SKILLS[A.me.k].cd * Math.pow(0.86, A.ups.cool); }
+    // Sức: dùng để so mạnh yếu và xếp bảng. Tính từ máu tối đa và sát thương mỗi giây.
+    grow(A) {
+      const u = A.me, K = KINDS[u.k], U = A.ups; A.size = Math.min(1.55, 1 + 0.045 * (A.lvl - 1)); A.rad = K.r * BODY * A.size;
+      const dps = K.atk * (1 + 0.04 * (A.lvl - 1)) * (1 + 0.15 * U.atk) / this.rate(A) * (1 + 0.12 * U.crit) * (1 + 0.35 * U.multi) * (K.shot ? 1.3 : 1) * (K.splash ? 1.2 : 1);
+      A.power = Math.sqrt(this.maxHp(A, u.k) * dps * (1 + 0.12 * U.leech + 0.08 * U.regen) / Math.pow(0.91, U.armor)) / 3;
+    }
+    might(A) { return A.me && A.alive ? A.power * Math.sqrt(Math.max(0.02, A.me.hp / this.maxHp(A, A.me.k))) : A.power; }
+    speed(A) {
+      if (A.mob) return 6.4 * (A.stick > 0 ? 0.45 : 1);
+      return KINDS[A.me.k].spd * (1 + 0.05 * A.ups.spd) * (A.wet && A.raft <= 0 ? 0.88 : 1) * (A.drum > 0 ? 1.15 : 1) * (A.stick > 0 ? 0.45 : A.slow > 0 ? 0.6 : 1) * (A.cast > 0 ? 0.74 : 1);
+    }
+    // Đang ngâm nước thì không cách nào hồi máu được, nếu không sẽ có người sống mãi trong lụt.
+    heal(A, v, show) { const u = A.me, m = this.maxHp(A, u.k); if (u.hp <= 0 || u.wet) return 0; const g = Math.min(m - u.hp, v); u.hp += g; if (show && g > 1) this.events.push({ t: 'heal', u, n: g }); return g; }
+    shove(u, dx, dz) { if (u.k === 'thuong' || u.lift > 0) return; u.x += dx; u.z += dz; if (u.A.me === u) { u.A.x = u.x; u.A.z = u.z; this.pushOut(u.A, u.A.rad * 0.7); u.x = u.A.x; u.z = u.A.z; } }
+
+    // ---- chiêu riêng ----
+    // Ngắm giúp: ưu tiên đối thủ nằm phía đang chạy tới, đứng yên thì chọn kẻ gần nhất.
+    aim(A, reach, any) {
+      const mv = hyp(A.dx, A.dz) > 0.05, dir = mv ? Math.atan2(A.dx, A.dz) : A.face; let b = null, bs = 1e9;
+      for (const B of this.armies.concat(this.camps)) if (B !== A && B.alive) for (const u of B.units) {
+        const d = hyp(u.x - A.x, u.z - A.z) - this.rad(u); if (d > reach || u.hp <= 0 || u.lift > 0) continue;
+        let g = Math.abs(Math.atan2(u.x - A.x, u.z - A.z) - dir); if (g > Math.PI) g = Math.PI * 2 - g; if (mv && !any && g > 0.9) continue;
+        const s = d + (mv ? g * 4 : 0) + (B.mob ? 5 : 0); if (s < bs) { bs = s; b = u; }
+      }
+      return b;
+    }
+    skill(A, to) {
+      const u = A.me; if (!A.alive || !u || A.skCd > 0 || A.mv) return false;
+      const S = SKILLS[u.k]; A.skMax = A.skCd = this.skillCd(A); u.act = 0.4;
+      if (S.time) {
+        const t = to || this.aim(A, S.reach, u.k === 'ho'), hop = S.area > 0;
+        let dir = t ? Math.atan2(t.x - A.x, t.z - A.z) : hyp(A.dx, A.dz) > 0.05 ? Math.atan2(A.dx, A.dz) : A.face, far = S.reach;
+        if (hop && t) far = Math.min(S.reach, Math.max(1, hyp(t.x - A.x, t.z - A.z) - (u.k === 'ho' ? this.rad(t) + A.rad * 0.6 : 0)));
+        A.face = u.ang = dir; A.mv = { k: u.k, hop, t: 0, dur: S.time, x: A.x, z: A.z, dx: Math.sin(dir), dz: Math.cos(dir), far, hit: new Set() };
+        this.events.push({ t: 'skill', A, k: u.k, x: A.x, z: A.z }); return true;
+      }
+      this.events.push({ t: 'skill', A, k: u.k, x: A.x, z: A.z, r: S.area });
+      this.heal(A, this.maxHp(A, u.k) * S.heal, true); this.slam(A, S, 4.5); return true;
+    }
+    slam(A, S, push) { // đòn vùng quanh chỗ đứng
+      const R = S.area + A.rad * 0.5;
+      this.near(A.x, A.z, R + 2, (o) => {
+        if (o.A === A || o.hp <= 0) return; const dx = o.x - A.x, dz = o.z - A.z, d = hyp(dx, dz) || 1; if (d - this.rad(o) > R) return;
+        this.hurt(o, this.atk(A) * S.dmg, A, true); if (push) this.shove(o, dx / d * push * (1 - d / R * 0.4), dz / d * push * (1 - d / R * 0.4)); else if (o.A.me === o) o.A.slow = 1.4;
+      });
+    }
+    move(A, dt) { // đang giữa chiêu
+      const m = A.mv, u = A.me, S = SKILLS[m.k]; m.t += dt; const f = Math.min(1, m.t / m.dur);
+      if (m.hop) {
+        A.x = m.x + m.dx * m.far * f; A.z = m.z + m.dz * m.far * f; u.lift = Math.sin(f * Math.PI) * (m.k === 'coc' ? 3.4 : 1.9) + 0.01;
+        const d = hyp(A.x, A.z); if (d > MAP_R - 2) { A.x *= (MAP_R - 2) / d; A.z *= (MAP_R - 2) / d; }
+        if (f >= 1) { A.mv = null; u.lift = 0; this.pushOut(A, A.rad * 0.7); this.slam(A, S, 0); this.events.push({ t: 'slam', A, k: m.k, x: A.x, z: A.z, r: S.area }); }
+        return;
+      }
+      const v = S.reach / S.time; A.x += m.dx * v * dt; A.z += m.dz * v * dt; this.pushOut(A, A.rad * 0.7);
+      this.near(A.x, A.z, A.rad + 2.5, (o) => {
+        if (o.A === A || o.hp <= 0 || m.hit.has(o) || o.lift > 0 || hyp(o.x - A.x, o.z - A.z) > A.rad + this.rad(o) + 0.5) return;
+        m.hit.add(o); this.hurt(o, this.atk(A) * S.dmg, A, true);
+        if (S.knock) { const sx = o.x - A.x, sz = o.z - A.z, q = Math.sign(sx * m.dz - sz * m.dx) || 1; this.shove(o, (m.dx + m.dz * q * 0.5) * S.knock, (m.dz - m.dx * q * 0.5) * S.knock); if (o.A.me === o) o.A.slow = 0.8; }
+      });
+      if (f >= 1) A.mv = null;
+    }
 
     // ---- đồ dùng ----
     use(A, i) {
       const k = A.items[i || 0]; if (!A.alive || !k) return false; A.items.splice(i || 0, 1);
       const foes = this.armies.concat(this.camps).filter((B) => B !== A && B.alive);
       if (k === 'phao') {
-        let t = null, bd = 22; for (const B of foes) { const d = hyp(B.x - A.x, B.z - A.z) - B.rad; if (d < bd) { bd = d; t = B; } }
-        const tx = t ? t.x + t.dx * 2.5 : A.x + Math.sin(A.face) * 10, tz = t ? t.z + t.dz * 2.5 : A.z + Math.cos(A.face) * 10;
-        this.shots.push({ x: A.x, z: A.z, sx: A.x, sz: A.z, tx, tz, to: { hp: 0 }, A, dmg: 85 * (1 + 0.12 * (A.lvl - 1)), t: 0, dur: 0.65, kind: 'phao', splash: 4.6 });
+        let t = null, bd = 20; for (const B of foes) { const d = hyp(B.x - A.x, B.z - A.z) - B.rad + (B.mob ? 6 : 0); if (d < bd) { bd = d; t = B; } }
+        const sp = t && !t.mob ? this.speed(t) * 0.4 : 0, tx = t ? t.x + t.dx * sp : A.x + Math.sin(A.face) * 10, tz = t ? t.z + t.dz * sp : A.z + Math.cos(A.face) * 10;
+        this.shots.push({ x: A.x, z: A.z, sx: A.x, sz: A.z, tx, tz, to: { hp: 0 }, A, dmg: 190 * (1 + 0.08 * (A.lvl - 1)), t: 0, dur: 0.6, kind: 'phao', splash: 4.2 });
       } else if (k === 'quat') {
         const R = A.rad + 9;
-        for (const B of foes) {
-          const push = (o, m) => { const dx = o.x - A.x, dz = o.z - A.z, d = hyp(dx, dz) || 1; if (d < R) { const f = m * (1 - d / R * 0.5); o.x += dx / d * f; o.z += dz / d * f; } };
-          if (!B.mob) { push(B, 8); this.pushOut(B, 0.8); } for (const u of B.units) if (u.k !== 'thuong') { if (hyp(u.x - A.x, u.z - A.z) < R) this.hurt(u, 10, A); push(u, 9); }
-        }
-      } else if (k === 'keo') { for (const B of foes) if (hyp(B.x - A.x, B.z - A.z) - B.rad < A.rad + 13) B.stick = BUFF.stick; } else A.raft = BUFF.raft;
+        for (const B of foes) for (const u of B.units.slice()) { const dx = u.x - A.x, dz = u.z - A.z, d = hyp(dx, dz) || 1; if (d > R) continue; this.hurt(u, 40, A); const f = 9 * (1 - d / R * 0.5); this.shove(u, dx / d * f, dz / d * f); }
+      } else if (k === 'keo') { for (const B of foes) if (hyp(B.x - A.x, B.z - A.z) - B.rad < A.rad + 12) B.stick = BUFF.stick; } else A.raft = BUFF.raft;
       this.events.push({ t: 'item', A, k }); return true;
     }
 
     // ---- lên cấp và chọn thẻ ----
-    offer(A) {
-      const w = { ga: 10, coc: 10, ca: 6, trau: A.lvl >= 3 ? 9 : 4, ho: A.lvl >= 4 ? 8 : 1, rong: A.lvl >= 7 ? 5 : 0 };
-      const out = [], take = (tab) => { let s = 0; for (const k in tab) s += tab[k]; let r = this.rnd() * s; for (const k in tab) { r -= tab[k]; if (r <= 0 && tab[k] > 0) return k; } return Object.keys(tab)[0]; };
-      const nUnit = A.lvl <= 3 ? 3 : 2;
-      for (let i = 0; i < nUnit; i++) {
-        const k = take(w); w[k] = 0;
-        // Cấp càng cao, thẻ càng nhiều quân.
-        const f = 1 + (A.lvl - 1) * 0.075, n = Math.max(1, Math.round(KINDS[k].pack * f - 0.05));
-        out.push({ type: 'unit', k, n });
-      }
-      if (nUnit < 3) {
-        const u = {}; for (const k in UPS) if (A.ups[k] < UP_MAX[k]) u[k] = k === 'atk' || k === 'hp' ? 5 : 2;
-        out.push(Object.keys(u).length ? { type: 'up', k: take(u) } : { type: 'unit', k: 'ga', n: 5 });
-      }
+    offer(A) { // ba thẻ khác nhau, thẻ đã chọn hết mức thì thôi không hiện nữa
+      const w = {}, out = []; for (const k in UPS) if (A.ups[k] < UPS[k].max) w[k] = UPS[k].w;
+      for (let i = 0; i < 3; i++) { let s = 0; for (const k in w) s += w[k]; if (!s) break; let r = this.rnd() * s; for (const k in w) { r -= w[k]; if (r <= 0) { out.push({ k }); delete w[k]; break; } } }
       return out;
     }
     score(A, c) {
-      if (c.type === 'unit') {
-        const same = A.units.filter((u) => u.k === c.k).length;
-        const full = Math.max(0, A.units.length + c.n - MAX_UNITS);
-        return KINDS[c.k].cost * c.n - (c.k === 'ca' && same > 3 ? 3 : 0) - full * 1.1;
-      }
-      return (c.k === 'atk' || c.k === 'hp' ? 0.085 : 0.045) * A.power + 0.8;
+      const far = !!KINDS[A.me.k].shot, base = { atk: 10, hp: 10, haste: 9.6, crit: 8, multi: 11, leech: far ? 6 : 8.5, armor: 8, regen: 6, cool: 6.5, spd: far ? 6.5 : 5.5, mag: A.lvl < 4 ? 5 : 1, dry: 1 };
+      return base[c.k] - A.ups[c.k] * 0.8;
     }
     best(A, cards) { let b = 0; cards.forEach((c, i) => { if (this.score(A, c) > this.score(A, cards[b])) b = i; }); return b; }
     choose(A, i) {
       const cards = A.offers[0]; if (!cards || !cards[i]) return false;
-      const c = cards[i]; A.offers.shift(); A.offerT = 0;
-      if (c.type === 'unit') this.add(A, c.k, c.n);
-      else {
-        A.ups[c.k]++;
-        if (c.k === 'hp') for (const u of A.units) u.hp += KINDS[u.k].hp * 0.18;
-        this.arrange(A);
-      }
-      this.events.push({ t: 'card', A, c }); return true;
+      const c = cards[i], m = this.maxHp(A, A.me.k); A.offers.shift(); A.offerT = 0;
+      if (A.ups[c.k] < UPS[c.k].max) A.ups[c.k]++;
+      // Lượt đang chờ mà có thẻ vừa hết mức thì rút lại lượt đó, để không ai chọn phải thẻ vô ích.
+      A.offers = A.offers.map((o) => (o.some((q) => A.ups[q.k] >= UPS[q.k].max) ? this.offer(A) : o)).filter((o) => o.length);
+      if (c.k === 'hp' && !A.me.wet) A.me.hp += this.maxHp(A, A.me.k) - m;
+      this.grow(A); this.events.push({ t: 'card', A, c }); return true;
     }
     gain(A, v) {
-      if (A.mob) return;
+      if (A.mob || !A.alive) return;
       A.dough += v * A.income; A.got += v;
       while (A.dough >= A.need) {
-        A.dough -= A.need; A.lvl++; A.need = need(A.lvl); A.offers.push(this.offer(A)); this.events.push({ t: 'level', A });
+        const f = A.me.hp / this.maxHp(A, A.me.k);
+        A.dough -= A.need; A.lvl++; A.need = need(A.lvl); const o = this.offer(A); if (o.length) A.offers.push(o); this.events.push({ t: 'level', A });
+        if (A.me.k === 'ca' && A.lvl >= EVOLVE) { A.me.k = 'rong'; this.events.push({ t: 'evolve', A }); }
+        A.me.hp = this.maxHp(A, A.me.k) * f; this.grow(A); this.heal(A, this.maxHp(A, A.me.k) * 0.1);
       }
     }
 
@@ -300,8 +347,8 @@
         z.phase++; z.moving = false;
         if (z.phase < TIDE.length) {
           z.left = TIDE[z.phase].wait; z.next = this.pickNext();
-          // Quầy mới mở trong vòng an toàn kế tiếp, nên các đàn có lý do gặp nhau.
-          if (z.phase < 5) for (let i = 0; i < 4 - (z.phase >> 1); i++) this.stall(Math.max(4, z.next.r * 0.9));
+          // Quầy mới mở trong vòng an toàn kế tiếp, nên mọi người có lý do gặp nhau.
+          if (z.phase < 5) for (let i = 0; i < 3 - (z.phase >> 1); i++) this.stall(Math.max(4, z.next.r * 0.9));
           if (z.phase < 5) { for (let i = 0; i < 6 - z.phase; i++) this.gift(z.next.r, z.next.x, z.next.z); this.pig(z.next.r, z.next.x, z.next.z); }
           // Giữa trận, thuồng luồng theo nước lên chiếm giữa vòng khô kế tiếp.
           if (z.phase === 2) { const p = this.place(z.next.r * 0.5, z.next.x, z.next.z, 2) || z.next, B = this.army('Thuồng luồng', 0x1f9e8f, p.x, p.z); B.mob = B.boss = true; B.home = { x: p.x, z: p.z }; this.add(B, 'thuong', 1); this.camps.push(B); this.events.push({ t: 'boss', A: B }); }
@@ -312,63 +359,78 @@
     tideDmg() { return TIDE[Math.min(this.zone.phase, TIDE.length - 1)].dmg; }
 
     // ---- đánh nhau ----
-    hurt(u, dmg, by) {
-      if (u.hp <= 0) return;
-      u.hp -= dmg; u.hit = 0.16; if (by) { u.A.lastHit = by; u.A.lastHitT = this.time; u.A.fight = 1; by.fight = 1; }
+    hurt(u, dmg, by, big) {
+      if (u.hp <= 0 || u.lift > 0) return; // đang bay trên không thì không ai chạm tới
+      const V = u.A, me = V.me === u;
+      if (by && by.me) { if (by.ups.crit && this.rnd() < 0.12 * by.ups.crit) { dmg *= 2; big = true; } }
+      if (me) { dmg *= Math.pow(0.91, V.ups.armor); if (V.human && by && !by.human) dmg *= by.mob ? 1 : by.hit; }
+      const n = Math.min(u.hp, dmg); u.hp -= dmg; u.hit = 0.16;
+      if (by) {
+        V.lastHit = by; V.lastHitT = this.time; V.fight = 1; by.fight = 1; if (!V.mob || !by.mob) V.foughtT = by.foughtT = this.time;
+        if (by.me) { by.dealt += n; if (by.ups.leech) this.heal(by, n * 0.07 * by.ups.leech * (KINDS[by.me.k].shot ? 0.7 : 1)); }
+        this.events.push({ t: 'hit', x: u.x, z: u.z, u, n, big: !!big, by });
+      }
     }
     near(x, z, r, fn) {
       const c = 3, x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c), z0 = Math.floor((z - r) / c), z1 = Math.floor((z + r) / c);
       for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const l = this.grid.get(i * 4096 + j); if (l) for (const u of l) fn(u); }
     }
-    findTarget(u, r) {
-      let b = null, bd = r;
-      this.near(u.x, u.z, r + 1, (o) => {
-        if (o.A === u.A || o.hp <= 0 || (u.A.mob && o.A.mob)) return;
-        const d = hyp(o.x - u.x, o.z - u.z) - KINDS[o.k].r; if (d < bd) { bd = d; b = o; }
+    // Kẻ gần nhất trong tầm, tính từ mép tới mép.
+    findTarget(u, r, not) {
+      let b = null, bd = r; const own = this.rad(u);
+      this.near(u.x, u.z, r + own + 2.6, (o) => {
+        if (o.A === u.A || o === not || o.hp <= 0 || o.lift > 0 || (u.A.mob && o.A.mob)) return;
+        const d = hyp(o.x - u.x, o.z - u.z) - this.rad(o) - own; if (d < bd) { bd = d; b = o; }
       });
       return b;
     }
-    stepUnit(u, dt, sp, still) {
+    strike(u, t, dmg, td) {
       const K = KINDS[u.k], A = u.A;
-      u.px = u.x; u.pz = u.z; u.cd -= dt; u.seek -= dt; u.leap -= dt; if (u.hit > 0) u.hit -= dt; if (u.act > 0) u.act -= dt;
-      if (u.tgt && (u.tgt.hp <= 0 || !u.tgt.A.alive)) u.tgt = null;
-      if (u.seek <= 0) {
-        u.seek = 0.28;
-        u.tgt = this.findTarget(u, K.shot ? K.range : still ? 8 : 3.2);
+      // Sóng của thuồng luồng nhắm vào chỗ đứng lúc phun, nên chạy là né được.
+      if (K.shot) this.shots.push({ x: u.x, z: u.z, sx: u.x, sz: u.z, tx: t.x, tz: t.z, to: K.shot === 'wave' ? { hp: 0 } : t, A, dmg, t: 0, dur: K.shot === 'wave' ? 0.8 : Math.max(0.12, td / 19), kind: K.shot, splash: K.splash || 0 });
+      else {
+        if (K.sweep) this.near(t.x, t.z, K.sweep + 1, (o) => { if (o !== t && o.A !== A && hyp(o.x - t.x, o.z - t.z) < K.sweep) this.hurt(o, dmg * 0.5, A); });
+        this.hurt(t, dmg, A);
       }
-      let gx = A.x + u.sx, gz = A.z + u.sz, max = sp * 1.35, t = u.tgt;
-      const td = t ? hyp(t.x - u.x, t.z - u.z) - KINDS[t.k].r : 99;
-      // Con đánh gần chỉ rời đàn trong một khoảng ngắn, rồi phải quay về.
-      if (t && !K.shot && hyp(t.x - A.x, t.z - A.z) < A.rad + (still ? 9 : 3.5)) {
-        if (td > K.range * 0.8) { gx = t.x; gz = t.z; } else { gx = u.x; gz = u.z; }
-        if (K.leap && td > 2.2 && td < 8 && u.leap <= 0) { u.leap = 4; u.act = 0.4; }
-        if (K.leap && u.leap > 3.6) max *= 2.4;
+    }
+    stepHero(A, dt) {
+      const u = A.me, K = KINDS[u.k], m = hyp(A.dx, A.dz); let tx = A.dx, tz = A.dz, mag = Math.min(1, m);
+      u.px = u.x; u.pz = u.z; u.cd -= dt; u.seek -= dt; if (u.hit > 0) u.hit -= dt; if (u.act > 0) u.act -= dt; A.cast -= dt; A.slow -= dt; A.skCd -= dt;
+      if (A.mv) this.move(A, dt);
+      else {
+        if (u.tgt && (u.tgt.hp <= 0 || !u.tgt.A.alive || u.tgt.lift > 0)) u.tgt = null;
+        if (u.seek <= 0) { u.seek = 0.12; u.tgt = this.findTarget(u, K.range); }
+        // Buông tay thì con đánh gần tự bước tới kẻ đứng sát bên, khỏi phải canh từng bước.
+        if (m <= 0.05 && A.human && !A.auto && !K.shot && !u.tgt) { const t = this.findTarget(u, 3.2); if (t) { tx = t.x - A.x; tz = t.z - A.z; mag = 1; } }
+        const l = hyp(tx, tz), sp = this.speed(A);
+        if (l > 0.05) { A.x += tx / l * mag * sp * dt; A.z += tz / l * mag * sp * dt; A.face = Math.atan2(tx, tz); }
+        this.pushOut(A, A.rad * 0.7); u.run = l > 0.05 ? sp * mag : 0;
+        const t = u.tgt;
+        if (t && u.cd <= 0) {
+          const td = hyp(t.x - A.x, t.z - A.z) - this.rad(t) - A.rad;
+          if (td <= K.range) {
+            u.cd = this.rate(A) * (0.95 + this.rnd() * 0.1); u.act = 0.3; if (K.shot) A.cast = 0.34; const dmg = this.atk(A); this.strike(u, t, dmg, td);
+            for (let i = 0; i < A.ups.multi; i++) { const o = this.findTarget(u, K.range + 1, t); this.strike(u, o || t, dmg * (o ? 0.6 : 0.35), td); }
+          } else u.tgt = null;
+        }
+        if (u.tgt) u.ang = Math.atan2(u.tgt.x - A.x, u.tgt.z - A.z); else u.ang = A.face;
       }
-      const dx = gx - u.x, dz = gz - u.z, d = hyp(dx, dz);
-      const want = Math.min(max, d * 5), k = Math.min(1, dt * 12);
+      u.x = A.x; u.z = A.z;
+      const max = this.maxHp(A, u.k), rest = this.time - A.foughtT;
+      if (!u.wet) { if (A.ups.regen) this.heal(A, max * 0.008 * A.ups.regen * dt); if (rest > 4) this.heal(A, max * 0.022 * dt); }
+    }
+    stepMob(u, dt, sp) {
+      const K = KINDS[u.k], A = u.A;
+      u.px = u.x; u.pz = u.z; u.cd -= dt; u.seek -= dt; if (u.hit > 0) u.hit -= dt; if (u.act > 0) u.act -= dt;
+      if (u.tgt && (u.tgt.hp <= 0 || !u.tgt.A.alive || u.tgt.lift > 0)) u.tgt = null;
+      if (u.seek <= 0) { u.seek = 0.28; u.tgt = this.findTarget(u, K.shot ? K.range : 7); }
+      let gx = A.x + u.sx, gz = A.z + u.sz; const max = sp * 0.85, t = u.tgt, td = t ? hyp(t.x - u.x, t.z - u.z) - this.rad(t) : 99;
+      if (t && !K.shot && hyp(t.x - A.x, t.z - A.z) < A.rad + 7) { if (td > K.range * 0.8) { gx = t.x; gz = t.z; } else { gx = u.x; gz = u.z; } }
+      const dx = gx - u.x, dz = gz - u.z, d = hyp(dx, dz), want = Math.min(max, d * 5), k = Math.min(1, dt * 12);
       u.vx += ((d > 0.05 ? dx / d * want : 0) - u.vx) * k; u.vz += ((d > 0.05 ? dz / d * want : 0) - u.vz) * k;
-      u.x += u.vx * dt; u.z += u.vz * dt;
-      const v = hyp(u.vx, u.vz); u.run = v;
-      if (u.cd <= 0) {
-        if (K.heal) {
-          let w = null, wr = 0.97;
-          for (const o of A.units) { if (o.wet || o.hp <= 0) continue; /* đang ngâm nước thì không chữa được, nếu không đàn cá sống mãi trong lụt */ const f = o.hp / this.maxHp(A, o.k); if (f < wr && hyp(o.x - u.x, o.z - u.z) < K.range + 2) { wr = f; w = o; } }
-          if (w) { w.hp = Math.min(this.maxHp(A, w.k), w.hp + K.heal * (1 + 0.15 * A.ups.atk)); u.cd = K.cd; u.act = 0.3; this.events.push({ t: 'heal', u: w }); }
-        }
-        if (u.cd <= 0 && t && td <= K.range) {
-          u.cd = K.cd * (0.92 + this.rnd() * 0.16); u.act = 0.3;
-          const dmg = K.atk * (1 + 0.15 * A.ups.atk) * (A.drum > 0 ? 1.4 : 1);
-          if (K.shot) this.shots.push({ x: u.x, z: u.z, sx: u.x, sz: u.z, tx: t.x, tz: t.z, to: t, A, dmg, t: 0, dur: Math.max(0.12, td / 17), kind: K.shot, splash: K.splash || 0 });
-          else {
-            // Trâu húc trúng cả đám đứng sát nhau, nên khắc đàn gà đông.
-            if (K.sweep) this.near(t.x, t.z, K.sweep, (o) => { if (o !== t && o.A !== A && hyp(o.x - t.x, o.z - t.z) < K.sweep) this.hurt(o, dmg * 0.5, A); });
-            this.hurt(t, dmg, A); this.events.push({ t: 'hit', x: t.x, z: t.z, u: t });
-            if (K.knock) { const m = K.knock / Math.max(0.5, td + 0.8) / (KINDS[t.k].r * 1.6); t.x += (t.x - u.x) * m; t.z += (t.z - u.z) * m; }
-          }
-        }
-      }
-      if (t && td <= K.range + 0.5) u.ang = Math.atan2(t.x - u.x, t.z - u.z);
-      else if (v > 0.6) u.ang = Math.atan2(u.vx, u.vz);
+      u.x += u.vx * dt; u.z += u.vz * dt; const v = hyp(u.vx, u.vz); u.run = v;
+      if (u.cd <= 0 && t && td <= K.range) { u.cd = K.cd * (0.92 + this.rnd() * 0.16); u.act = 0.3; this.strike(u, t, K.atk * (1 + this.zone.phase * 0.12), td); }
+      if (t && td <= K.range + 0.5) u.ang = Math.atan2(t.x - u.x, t.z - u.z); else if (v > 0.6) u.ang = Math.atan2(u.vx, u.vz);
     }
     pushOut(o, pad) {
       for (const b of this.blocks) {
@@ -389,34 +451,32 @@
       }
       for (const A of all) {
         if (!A.alive) continue;
-        A.px = A.x; A.pz = A.z; A.dashT -= dt; A.dashCd -= dt; A.fight -= dt; A.drum -= dt; A.raft -= dt; A.stick -= dt;
-        if (A.mob) this.mob(A);
-        else {
-          if (root.THAI && (!A.human || A.auto)) { A.think -= dt; if (A.think <= 0) { A.think = 0.3; root.THAI.think(this, A); } }
-          if (A.offers.length) {
-            A.offerT += dt;
-            if (!A.human) this.choose(A, A.skill > this.rnd() ? this.best(A, A.offers[0]) : (this.rnd() * 3) | 0);
-            else if (A.offerT > (A.auto ? 1.2 : 9)) this.choose(A, this.best(A, A.offers[0]));
-          }
+        A.px = A.x; A.pz = A.z; A.fight -= dt; A.drum -= dt; A.raft -= dt; A.stick -= dt;
+        if (A.mob) {
+          this.mob(A); const m = hyp(A.dx, A.dz), sp = this.speed(A);
+          if (m > 0.05) { A.x += A.dx * sp * dt; A.z += A.dz * sp * dt; A.face = Math.atan2(A.dx, A.dz); this.pushOut(A, 0.8); }
+          for (const u of A.units) this.stepMob(u, dt, sp);
+          continue;
         }
-        const m = hyp(A.dx, A.dz), sp = this.speed(A);
-        if (m > 0.05) {
-          const f = Math.min(1, m) / m; A.x += A.dx * f * sp * dt; A.z += A.dz * f * sp * dt; A.face = Math.atan2(A.dx, A.dz);
-          this.pushOut(A, 0.8);
+        if (root.THAI && (!A.human || A.auto)) { A.think -= dt; if (A.think <= 0) { A.think = 0.2; root.THAI.think(this, A); } }
+        if (A.offers.length) {
+          A.offerT += dt;
+          if (!A.human) this.choose(A, A.skill > this.rnd() ? this.best(A, A.offers[0]) : (this.rnd() * A.offers[0].length) | 0);
+          else if (A.offerT > (A.auto ? 1.2 : 9)) this.choose(A, this.best(A, A.offers[0]));
         }
-        const still = m <= 0.05;
-        for (const u of A.units) this.stepUnit(u, dt, sp, still || A.mob);
+        this.stepHero(A, dt);
       }
       // Không cho hai con đứng chồng lên nhau.
       for (const A of all) if (A.alive) for (const u of A.units) {
-        const r = KINDS[u.k].r;
-        this.near(u.x, u.z, r + 1, (o) => {
-          if (o.id <= u.id || o.hp <= 0) return;
-          const dx = o.x - u.x, dz = o.z - u.z, m = (r + KINDS[o.k].r) * 0.95, q = dx * dx + dz * dz;
+        const r = this.rad(u);
+        if (u.lift <= 0) this.near(u.x, u.z, r + 2.6, (o) => {
+          if (o.id <= u.id || o.hp <= 0 || o.lift > 0) return;
+          const dx = o.x - u.x, dz = o.z - u.z, m = (r + this.rad(o)) * 0.95, q = dx * dx + dz * dz;
           if (q < m * m) { const d = Math.sqrt(q) || 0.01, p = (m - d) / d * 0.28; const mo = KINDS[o.k].hp, mu = KINDS[u.k].hp, f = mo / (mo + mu); u.x -= dx * p * f; u.z -= dz * p * f; o.x += dx * p * (1 - f); o.z += dz * p * (1 - f); }
         });
-        this.pushOut(u, r * 0.6);
+        if (u.lift <= 0) this.pushOut(u, r * 0.6);
       }
+      for (const A of this.armies) if (A.alive) { A.x = A.me.x; A.z = A.me.z; }
       this.fly(dt);
       // Bột gặp nước thì tan.
       const td = this.tideDmg();
@@ -424,8 +484,9 @@
         if (!A.alive) continue;
         let wet = 0; const dry = Math.pow(0.65, A.ups.dry);
         for (const u of A.units) {
+          if (u.hp <= 0) continue;
           u.wet = A.raft <= 0 && hyp(u.x - Z.x, u.z - Z.z) > Z.r;
-          if (u.wet) { wet++; u.hp -= this.maxHp(A, u.k) * td * dry * (KINDS[u.k].wet || 1) * dt; }
+          if (u.wet) { wet++; u.hp -= this.maxHp(A, u.k) * td * dry * (KINDS[u.k].wet || 1) * dt; if (u.hp <= 0) A.drown = true; }
         }
         A.wet = hyp(A.x - Z.x, A.z - Z.z) > Z.r; A.wetN = wet;
       }
@@ -446,9 +507,9 @@
         const f = Math.min(1, s.t / s.dur); s.x = s.sx + (s.tx - s.sx) * f; s.z = s.sz + (s.tz - s.sz) * f;
         if (f < 1) continue;
         if (s.splash) {
-          this.near(s.tx, s.tz, s.splash, (o) => { if (o.A !== s.A && hyp(o.x - s.tx, o.z - s.tz) < s.splash) this.hurt(o, s.dmg, s.A); });
+          this.near(s.tx, s.tz, s.splash + 1.2, (o) => { if (o.A !== s.A && hyp(o.x - s.tx, o.z - s.tz) < s.splash + this.rad(o) * 0.6) this.hurt(o, s.dmg, s.A, true); });
           this.events.push({ t: 'boom', x: s.tx, z: s.tz, kind: s.kind });
-        } else if (s.to.hp > 0) { this.hurt(s.to, s.dmg, s.A); this.events.push({ t: 'hit', x: s.tx, z: s.tz, u: s.to }); }
+        } else if (s.to.hp > 0) { this.hurt(s.to, s.dmg, s.A); }
         L[i] = L[L.length - 1]; L.pop();
       }
     }
@@ -461,18 +522,18 @@
           const u = A.units[i]; if (u.hp > 0) continue;
           dead = true; A.units.splice(i, 1); this.events.push({ t: 'die', u });
           // Chết khô thì rơi bột, chết trong nước thì tan mất.
-          if (!u.wet) this.drop(u.x, u.z, Math.max(1, Math.round(KINDS[u.k].cost * (A.mob ? 1.6 : 1.05))));
+          if (!u.wet) this.drop(u.x, u.z, A.mob ? Math.round(KINDS[u.k].cost * 2) : Math.min(34, 8 + A.lvl * 2));
         }
         if (!dead) continue;
         if (A.units.length) this.arrange(A); else out.push(A);
       }
-      // Nhiều đàn tan cùng lúc thì đàn hạ được nhiều hơn xếp trên.
+      // Nhiều người tan cùng lúc thì ai hạ được nhiều hơn xếp trên.
       out.sort((a, b) => a.kills - b.kills || a.got - b.got);
       for (const A of out) {
         A.alive = false; A.power = 0;
-        if (A.mob) { this.drop(A.x, A.z, 5); continue; }
+        if (A.mob) { this.drop(A.x, A.z, A.boss ? 14 : 4); continue; }
         const by = A.lastHit && !A.lastHit.mob && this.time - A.lastHitT < 6 ? A.lastHit : null;
-        A.byName = A.lastHit && this.time - A.lastHitT < 6 ? A.lastHit.name : ''; A.rank = this.alive--; A.diedAt = this.time; A.by = by; if (by) { by.kills++; this.drop(A.x, A.z, 8); }
+        A.byName = A.lastHit && this.time - A.lastHitT < 6 ? A.lastHit.name : ''; A.rank = this.alive--; A.diedAt = this.time; A.by = by; if (by) { by.kills++; if (by.alive) this.heal(by, this.maxHp(by, by.me.k) * 0.2, true); }
         this.events.push({ t: 'out', A, by });
       }
       if (out.length) this.camps = this.camps.filter((c) => c.alive);
@@ -487,16 +548,16 @@
         const p = D[i]; let gone = false;
         if (p.by) { p.t += dt; if (p.t > 0.28) { if (p.by.alive) { this.gain(p.by, p.v); this.events.push({ t: 'pick', A: p.by }); } gone = true; } }
         else {
-          for (const A of live) { const r = A.rad + 1.1 + A.ups.mag * 1.3, dx = A.x - p.x, dz = A.z - p.z; if (dx * dx + dz * dz < r * r) { p.by = A; break; } }
+          for (const A of live) { const r = A.rad + 1.5 + A.ups.mag * 1.4, dx = A.x - p.x, dz = A.z - p.z; if (dx * dx + dz * dz < r * r) { p.by = A; break; } }
           if (!p.by && hyp(p.x - Z.x, p.z - Z.z) > Z.r + 3) gone = true;
         }
         if (gone) { D[i] = D[D.length - 1]; D.pop(); }
       }
-      const want = 40 + 220 * Math.pow(Z.r / MAP_R, 1.4);
+      const want = 34 + 186 * Math.pow(Z.r / MAP_R, 1.4);
       if (D.length < want && this.rnd() < 0.6 && Z.r > 6) this.sow(Z.r - 2, Z.x, Z.z);
       for (let i = this.jars.length - 1; i >= 0; i--) {
         const j = this.jars[i]; let hit = false;
-        for (const A of live) if (hyp(A.x - j.x, A.z - j.z) < A.rad + 0.5) { hit = true; break; }
+        for (const A of live) if (hyp(A.x - j.x, A.z - j.z) < A.rad + 0.7) { hit = true; break; }
         if (hit) { this.jars.splice(i, 1); this.drop(j.x, j.z, 5 + ((this.rnd() * 3) | 0)); this.events.push({ t: 'jar', x: j.x, z: j.z }); }
       }
       for (let i = this.stalls.length - 1; i >= 0; i--) {
@@ -506,13 +567,12 @@
           if (s.by !== inn[0]) { s.by = inn[0]; s.prog = 0; }
           s.prog += dt / 2.6;
           if (s.prog >= 1) {
-            const n = Math.max(1, Math.round(4.5 * (1 + this.zone.phase * 0.3) / KINDS[s.kind].cost));
-            this.add(s.by, s.kind, n); this.stalls.splice(i, 1); this.events.push({ t: 'stall', A: s.by, k: s.kind, n, x: s.x, z: s.z });
+            const o = this.offer(s.by); if (o.length) s.by.offers.push(o); this.stalls.splice(i, 1); this.events.push({ t: 'stall', A: s.by, x: s.x, z: s.z });
           }
         } else if (!inn.length) s.prog = Math.max(0, s.prog - dt / 2);
       }
     }
-    critters(dt) { // tò he lạc, lợn đất, giỏ quà, trống hội
+    critters(dt) { // bánh chưng, lợn đất, giỏ quà, trống hội
       const Z = this.zone, live = this.armies.filter((a) => a.alive), dry = (o, m) => hyp(o.x - Z.x, o.z - Z.z) < Z.r + (m || 0);
       const near = (o) => { let b = null, bd = 99; for (const A of live) { const d = hyp(A.x - o.x, A.z - o.z) - A.rad; if (d < bd) { bd = d; b = A; } } return [b, bd]; };
       const walk = (o, sp) => {
@@ -520,37 +580,31 @@
         if (hyp(o.x - Z.x, o.z - Z.z) > Z.r - 4 || hyp(o.x, o.z) > MAP_R - 6) o.ang = Math.atan2(Z.x - o.x, Z.z - o.z) + (this.rnd() - 0.5) * 0.6;
         o.run = sp; o.x += Math.sin(o.ang) * sp * dt; o.z += Math.cos(o.ang) * sp * dt; this.pushOut(o, 0.6);
       };
-      for (let i = this.strays.length - 1; i >= 0; i--) {
-        const s = this.strays[i], [A, d] = near(s); s.px = s.x; s.pz = s.z;
-        if (A && d < 0.9) {
-          this.strays.splice(i, 1);
-          // Đàn đã đầy mà con lạc không mạnh hơn ai thì nó hóa thành bột, để chạm vào lúc nào cũng có lợi.
-          if (A.units.length >= MAX_UNITS && !A.units.some((q) => KINDS[q.k].cost < KINDS[s.k].cost)) { this.drop(s.x, s.z, Math.ceil(KINDS[s.k].cost) + 1); this.events.push({ t: 'jar', x: s.x, z: s.z }); continue; }
-          this.add(A, s.k, 1); const u = A.units.find((q) => q.id === this.uid - 1); if (u) { u.x = u.px = s.x; u.z = u.pz = s.z; }
-          this.events.push({ t: 'stray', A, k: s.k, x: s.x, z: s.z }); continue;
-        }
-        if (!dry(s, 2)) { this.strays.splice(i, 1); this.events.push({ t: 'sunk', x: s.x, z: s.z }); continue; }
-        s.t -= dt; if (s.t < 0) { s.t = 2 + this.rnd() * 3; s.go = this.rnd() < 0.5; s.ang += (this.rnd() - 0.5) * 3; } if (s.go || !dry(s, -4)) walk(s, 1.5); else s.run = 0;
+      for (let i = this.cakes.length - 1; i >= 0; i--) {
+        const c = this.cakes[i], [A, d] = near(c);
+        if (!dry(c, 2)) { this.cakes.splice(i, 1); this.events.push({ t: 'sunk', x: c.x, z: c.z }); continue; }
+        // Còn đầy máu mà ăn thì phần bánh thừa hóa thành bột.
+        if (A && d < 0.9 && !A.me.wet) { this.cakes.splice(i, 1); const m = this.maxHp(A, A.me.k); if (A.me.hp > m * 0.96) this.gain(A, 3); else this.heal(A, m * 0.25, true); this.events.push({ t: 'cake', A, x: c.x, z: c.z }); }
       }
       for (let i = this.pigs.length - 1; i >= 0; i--) {
         const p = this.pigs[i], [A, d] = near(p); p.px = p.x; p.pz = p.z;
-        if (A && d < 0.2) { this.pigs.splice(i, 1); this.drop(p.x, p.z, 14); this.events.push({ t: 'pig', A, x: p.x, z: p.z }); continue; }
+        if (A && d < 0.6) { this.pigs.splice(i, 1); this.drop(p.x, p.z, 12); this.events.push({ t: 'pig', A, x: p.x, z: p.z }); continue; }
         if (!dry(p, 2)) { this.pigs.splice(i, 1); this.events.push({ t: 'sunk', x: p.x, z: p.z }); continue; }
-        // Lợn chạy nhanh hơn đàn, nhưng mau hụt hơi: đuổi dai hoặc lướt là bắt được.
+        // Lợn chạy nhanh hơn mọi người, nhưng mau hụt hơi: đuổi dai hoặc tung chiêu là bắt được.
         if (A && d < 9) { p.ang = Math.atan2(p.x - A.x, p.z - A.z); if (p.tired > 0) p.tired -= dt; else if ((p.breath -= dt) < 0) { p.tired = 2.2; p.breath = 2.6; } walk(p, p.tired > 0 ? 3.6 : 7.4); }
         else { p.breath = Math.min(2.6, p.breath + dt); p.tired = 0; p.t -= dt; if (p.t < 0) { p.t = 2 + this.rnd() * 2; p.ang += (this.rnd() - 0.5) * 3; } walk(p, 1.2); }
       }
       for (let i = this.gifts.length - 1; i >= 0; i--) {
         const g = this.gifts[i], [A, d] = near(g); if (!dry(g, 2)) { this.gifts.splice(i, 1); continue; }
-        if (A && d < 0.6 && A.items.length < 2) { const ks = Object.keys(ITEMS), k = ks[(this.rnd() * ks.length) | 0]; A.items.push(k); this.gifts.splice(i, 1); this.events.push({ t: 'gift', A, k, x: g.x, z: g.z }); }
+        if (A && d < 0.9 && A.items.length < 2) { const ks = Object.keys(ITEMS), k = ks[(this.rnd() * ks.length) | 0]; A.items.push(k); this.gifts.splice(i, 1); this.events.push({ t: 'gift', A, k, x: g.x, z: g.z }); }
       }
       for (let i = this.drums.length - 1; i >= 0; i--) {
         const g = this.drums[i]; g.cd -= dt; if (!dry(g, 2)) { this.drums.splice(i, 1); continue; } if (g.cd > 0) continue;
-        const [A, d] = near(g); if (A && d < 0.6) { g.cd = 28; A.drum = BUFF.drum; this.events.push({ t: 'drum', A, x: g.x, z: g.z }); }
+        const [A, d] = near(g); if (A && d < 0.9) { g.cd = 28; A.drum = BUFF.drum; this.events.push({ t: 'drum', A, x: g.x, z: g.z }); }
       }
       const f = Z.r / MAP_R; if (Z.r > 10 && this.rnd() < 0.05) {
         // Vòng khô càng nhỏ thì đồ càng dày, để cuối trận vẫn luôn có thứ để giành.
-        const R = Z.r - 5; if (this.strays.length < 7 + 26 * f) this.stray(R, Z.x, Z.z); if (this.gifts.length < 5 + 13 * f) this.gift(R, Z.x, Z.z); if (this.pigs.length < 2 + 5 * f) this.pig(R, Z.x, Z.z);
+        const R = Z.r - 5; if (this.cakes.length < 3 + 13 * f) this.cake(R, Z.x, Z.z); if (this.gifts.length < 5 + 13 * f) this.gift(R, Z.x, Z.z); if (this.pigs.length < 2 + 5 * f) this.pig(R, Z.x, Z.z);
         if (this.drums.length < 1 + 5 * f) { const p = this.place(R, Z.x, Z.z, 3); if (p) this.drums.push({ id: this.uid++, x: p.x, z: p.z, cd: 0 }); }
         if (this.jars.length < 5 + 34 * f) { const p = this.place(R, Z.x, Z.z, 1); if (p) this.jars.push({ id: this.uid++, x: p.x, z: p.z }); }
       }
@@ -558,5 +612,5 @@
     board() { return this.armies.slice().sort((a, b) => (b.alive - a.alive) || (a.alive ? b.power - a.power : a.rank - b.rank)); }
   }
 
-  root.TH = { Sim, KINDS, UPS, ITEMS, BUFF, FIELDS, ROADS, YARD, inField, onRoad, TIDE, LEVELS, MAP_R, STEP, MAX_UNITS, rng };
+  root.TH = { Sim, KINDS, HEROES, SKILLS, EVOLVE, BODY, UPS, ITEMS, BUFF, FIELDS, ROADS, YARD, inField, onRoad, TIDE, LEVELS, MAP_R, STEP, rng };
 })(globalThis);

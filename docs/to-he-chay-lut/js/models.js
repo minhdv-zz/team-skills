@@ -1,5 +1,5 @@
 // Mọi con tò he và đồ vật đều nặn bằng code từ các cục bột cơ bản, không dùng file model nào.
-// Mỗi mẩu có màu riêng; mẩu nào ghi tint > 0 thì ngả theo màu của đàn.
+// Mỗi mẩu có màu riêng; mẩu nào ghi tint > 0 thì ngả theo màu của người chơi.
 (function (root) {
   'use strict';
   const T = THREE, V = (x, y, z) => new T.Vector3(x, y, z);
@@ -150,6 +150,13 @@
       for (const s of [-1, 1]) for (let i = 0; i < 5; i++) L.ball(i ? C.r : C.g, 0, s * 0.44, 0.62 + (i ? Math.sin(i * 1.57) * 0.1 : 0), -0.08 + (i ? Math.cos(i * 1.57) * 0.1 : 0), 0.05, 0.065, 0.065);
       return L.done();
     },
+    banh() { // bánh chưng gói lá dong, buộc lạt, hé một góc nếp
+      const L = new Lump(), B = new T.BoxGeometry(1, 1, 1, 3, 1, 3);
+      L.put(B, 0x2f8f3e, 0, V(0, 0.36, 0), null, V(1.12, 0.5, 1.12)).put(B, 0x4db455, 0, V(0, 0.62, 0), null, V(1.0, 0.1, 1.0));
+      for (const a of [-0.2, 0.2]) L.put(B, 0xffe3a0, 0, V(a, 0.37, 0), null, V(0.07, 0.68, 1.2)).put(B, 0xffe3a0, 0, V(0, 0.37, a), null, V(1.2, 0.68, 0.07));
+      L.ball(C.r, 0, 0, 0.74, 0, 0.1, 0.07, 0.1); for (const s of [-1, 1]) L.ball(C.r, 0, s * 0.17, 0.77, 0, 0.13, 0.06, 0.09, [0, 0, s * 0.35]);
+      return L.done();
+    },
     gio() { // giỏ quà đan tre, nắp lá, nơ đỏ
       const L = new Lump(), g = new T.LatheGeometry([[0, 0], [0.48, 0], [0.66, 0.35], [0.7, 0.62], [0.62, 0.66]].map((a) => new T.Vector2(...a)), 14); L.put(g, 0xd99a45, 0);
       for (const y of [0.16, 0.34, 0.52]) L.put(new T.TorusGeometry(0.53 + y * 0.3, 0.045, 5, 18), 0x9f6426, 0, V(0, y, 0), [Math.PI / 2, 0, 0]);
@@ -246,13 +253,6 @@
     hang() { // hang chuột
       const L = new Lump(); L.ball(0xa87945, 0, 0, 0.05, 0, 1.5, 0.75, 1.3).ball(0x8d6236, 0, 0.7, 0.05, 0.5, 0.7, 0.42, 0.6).ball(0x2c1a12, 0, 0, 0.3, 0.92, 0.42, 0.36, 0.35);
       for (let i = 0; i < 9; i++) L.cone(0xe2b44c, 0, Math.cos(i * 0.7) * 1.25, 0.4, Math.sin(i * 0.7) * 1.05 - 0.2, 0.07, 0.7, [Math.sin(i) * 0.5, 0, Math.cos(i) * 0.5]); return L.done();
-    },
-    co() { // cờ hội của mỗi đàn, năm lớp vải lồng nhau
-      const L = new Lump(); L.put(CY, C.dark, 0, V(0, 1.9, 0), null, V(0.055, 3.8, 0.055)).ball(C.y, 0, 0, 3.85, 0, 0.12);
-      const B = new T.BoxGeometry(1, 1, 0.05);
-      L.put(B, C.w, 1, V(0.72, 3.05, 0), null, V(1.4, 1.4, 1)).put(B, C.w, 0, V(0.72, 3.05, 0), null, V(0.98, 0.98, 1.5)).put(B, C.w, 1, V(0.72, 3.05, 0), null, V(0.6, 0.6, 2));
-      for (let i = 0; i < 6; i++) { const y = 2.42 + i * 0.25; L.cone(i % 2 ? C.y : C.w, i % 2 ? 0 : 1, 1.5, y, 0, 0.12, 0.26, [0, 0, -Math.PI / 2]); }
-      return L.done();
     },
     vien() { return new Lump().ball(C.w, 1, 0, 0, 0, 1, 0.86, 1).done(); },
   };
