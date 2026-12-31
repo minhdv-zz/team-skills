@@ -3,9 +3,9 @@
 (function () {
   const G = globalThis.HG, T3 = globalThis.THREE;
   const PITCH = (47 * Math.PI) / 180, FOV = (26 * Math.PI) / 180, SP = Math.sin(PITCH), CP = Math.cos(PITCH);
-  const WATER = -0.2, MAXU = 128;
+  const WATER = -0.2, MAXU = 128, BIG = 1.3; // BIG: phóng to quân cho dễ nhìn
   const HT = { sea: WATER, grass: 0, forest: 0, swamp: -0.07, hills: 0.14, mountain: 0.1, volcano: 0.1 };
-  const TOP = { grass: '#a9bd45', forest: '#7fa444', hills: '#c9ad6c', swamp: '#7f8a63', mountain: '#a3a765', volcano: '#74605a' };
+  const TOP = { grass: '#93b858', forest: '#6d9b4c', hills: '#c6a772', swamp: '#6f7f60', mountain: '#8d9578', volcano: '#6a5752' };
   const tileH = (t) => (t.river ? 0 : HT[t.type]);
 
   // ---- Màu và hình khối ----
@@ -17,7 +17,7 @@
 
   // Lấy một model trong js/models.js. s: tỉ lệ, sy: tỉ lệ chiều cao, team: màu phe, tint: nhân màu.
   function model(name, s, o = {}) {
-    const key = [name, s, o.sy, o.team, o.tint].join();
+    const key = [name, s, o.sy, o.team, o.tint, o.leaf, o.turf, o.snow, o.warm].join();
     if (geos.has(key)) return geos.get(key);
     let m = raw.get(name);
     if (!m) {
@@ -26,13 +26,20 @@
       raw.set(name, m);
     }
     const P = new Float32Array(m.n * 3), N = new Float32Array(m.n * 3), C = new Float32Array(m.n * 3);
-    const kx = (m.s / 32767) * s, ky = (m.s / 32767) * (o.sy || s), ry = s / (o.sy || s), team = o.team && rgb(o.team), tint = o.tint ? rgb(o.tint) : [1, 1, 1];
+    const kx = (m.s / 32767) * s, ky = (m.s / 32767) * (o.sy || s), ry = s / (o.sy || s), team = o.team && rgb(o.team), tint = o.tint ? rgb(o.tint) : o.warm ? [2.1, 1.82, 1.42] : [1, 1, 1], leaf = o.leaf && rgb(o.leaf), turf = o.turf && rgb(o.turf);
+    let top = 0; if (o.snow) for (let i = 0; i < m.n; i++) top = Math.max(top, m.p[i * 3 + 1]);
     for (let i = 0; i < m.n; i++) {
       const a = i * 3, on = team && m.m && m.m[i];
       P[a] = m.p[a] * kx; P[a + 1] = m.p[a + 1] * ky; P[a + 2] = m.p[a + 2] * kx;
       const nx = m.q[a], ny = m.q[a + 1] * ry, nz = m.q[a + 2], l = Math.hypot(nx, ny, nz) || 1;
       N[a] = nx / l; N[a + 1] = ny / l; N[a + 2] = nz / l;
       const k = on ? Math.min(1.25, Math.max(m.c[a], m.c[a + 1], m.c[a + 2]) / 255 / m.ref) : 1;
+      const [cr, cg, cb] = [m.c[a], m.c[a + 1], m.c[a + 2]];
+      if (leaf && cg > cr * 1.3) { const v = Math.min(1.5, (cg / 118) ** 1.6); for (let j = 0; j < 3; j++) C[a + j] = leaf[j] * v; continue; } // Lá: đổi sang màu xanh khác, giữ sáng tối
+      if (turf && cr > 140 && cg > 140 && cb < 100) { for (let j = 0; j < 3; j++) C[a + j] = turf[j]; continue; } // Cỏ trên gò
+      if (o.snow && m.q[a + 1] > 90) { // Mặt trên: đỉnh phủ tuyết, bậc giữa đá sáng, bậc thấp có cỏ
+        const f = m.p[a + 1] / top, c = f > 0.74 ? [0.68, 0.8, 0.97] : f > 0.42 ? [0.27, 0.25, 0.22] : [0.16, 0.26, 0.09]; for (let j = 0; j < 3; j++) C[a + j] = c[j]; continue;
+      }
       for (let j = 0; j < 3; j++) C[a + j] = on ? team[j] * k * k : lin[m.c[a + j]] * tint[j];
     }
     const g = new T3.BufferGeometry();
@@ -105,7 +112,7 @@
   };
 
   const BOX = T3 && SHAPE.box(), GEM = T3 && SHAPE.gem();
-  const TUFT = T3 && sculpt([[-0.05, 0.1, 0.25], [0.04, 0.13, -0.05], [0.09, 0.09, -0.4]].map(([x, h, z]) => ['cone', '#8fae3a', [x, h / 2, x * 0.6], [0.05, h, 0.05], [0, 0, z]]));
+  const TUFT = T3 && sculpt([[-0.05, 0.1, 0.25], [0.04, 0.13, -0.05], [0.09, 0.09, -0.4]].map(([x, h, z]) => ['cone', '#7ba244', [x, h / 2, x * 0.6], [0.05, h, 0.05], [0, 0, z]]));
 
   // Lúa mọc thành luống quanh cối xay, chừa lối cho phu.
   const WHEAT = T3 && sculpt(Array.from({ length: 90 }, (_, i) => [((i % 10) - 4.5) * 0.15, (Math.floor(i / 10) - 4) * 0.17, i]).filter(([x, z]) => Math.abs(x) * 0.87 + Math.abs(z) * 0.5 < 0.62 && Math.abs(z) < 0.66 && Math.hypot(x + 0.3, z + 0.3) > 0.3 && Math.hypot(x - 0.25, z - 0.4) > 0.2)
@@ -115,13 +122,13 @@
     if (!T3 || !G.MODELS) return null;
     let R;
     try { R = new T3.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) { return null; }
-    const V = { S: SP }, scene = new T3.Scene(), SEA = new T3.Color('#1f6379');
+    const V = { S: SP, big: BIG }, scene = new T3.Scene(), SEA = new T3.Color('#1f6379');
     const small = Math.min(screen.width, screen.height) < 600;
     scene.background = SEA; scene.fog = new T3.Fog(SEA, 40, 90);
     const cam = new T3.PerspectiveCamera((FOV * 180) / Math.PI, 1, 0.5, 400);
     cam.rotation.x = -PITCH;
-    scene.add(new T3.HemisphereLight('#eaf4ff', '#b08f6a', 1.9));
-    const sun = new T3.DirectionalLight('#fff0d2', 2.5); scene.add(sun, sun.target);
+    scene.add(new T3.HemisphereLight('#dbe9ff', '#8f7a58', 1.55));
+    const sun = new T3.DirectionalLight('#ffe3b4', 3.2); scene.add(sun, sun.target);
     R.shadowMap.enabled = true; R.shadowMap.type = T3.PCFShadowMap;
     sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
 
@@ -190,7 +197,7 @@
         }
         const z = pts.length - 1; for (let u = 0; u <= 6; u++) { const a = mid(pts[z - 1], pts[z]), f = (u / 6) * 0.6; line.push([a[0] + (pts[z][0] - a[0]) * f, a[1] + (pts[z][1] - a[1]) * f]); }
         dots.push(...line);
-        for (const [extra, lift, col] of [[0.09, 0.012, '#d8c78e'], [0, 0.02, '#3a99b2']]) {
+        for (const [extra, lift, col] of [[0.09, 0.012, '#d8c78e'], [0, 0.02, '#3b9bae']]) {
           const p = []; let L = null, Rr = null; sunk = false;
           line.forEach((q, i) => {
             const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = 0.1 + 0.12 * (i / line.length) + extra;
@@ -227,18 +234,19 @@
       const dry = (x, y, r) => river.dots.every((d) => Math.hypot(d[0] - x, d[1] - y) > r);
 
       // Mặt biển và bọt sóng quanh bờ.
-      const sea = own(new T3.Mesh(new T3.PlaneGeometry(260, 260), new T3.MeshLambertMaterial({ color: '#2f8aa3' }))); sea.rotation.x = -Math.PI / 2; sea.position.set(g.w / 2, WATER, g.h / 2); sea.receiveShadow = true;
+      const sea = own(new T3.Mesh(new T3.PlaneGeometry(260, 260), new T3.MeshLambertMaterial({ color: '#226f8d' }))); sea.rotation.x = -Math.PI / 2; sea.position.set(g.w / 2, WATER, g.h / 2); sea.receiveShadow = true;
       const shore = T.filter((t) => t.type !== 'sea' && t.nb.some((n) => n < 0 || T[n].type === 'sea'));
-      foam = [[1.2, 0.004, '#5db4c2'], [1.09, 0.008, '#c4ebe4']].map(([r, h, col], k) => { const i = many(hexTop, new T3.MeshLambertMaterial({ color: col }), shore.length, { live: true, recv: true }); world.add(i); return { i, r, h: WATER + h, k, shore }; });
+      foam = [[1.75, 0.002, '#2b829c'], [1.38, 0.004, '#3b9bae'], [1.09, 0.008, '#cdeee6']].map(([r, h, col], k) => { const i = many(hexTop, new T3.MeshLambertMaterial({ color: col }), shore.length, { live: true, recv: true }); world.add(i); return { i, r, h: WATER + h, k, shore }; });
       const waves = []; for (const t of T) if (t.type === 'sea') for (let k = 0; k < 4; k++) waves.push([t.x + (rnd() - 0.5) * 1.3, t.y + (rnd() - 0.5) * 1.3, 0.12 + rnd() * 0.16]);
       for (let k = 0; k < 160; k++) { const x = -9 + rnd() * (g.w + 18), y = -8 + rnd() * (g.h + 16); if (g.pick(x, y) < 0) waves.push([x, y, 0.15 + rnd() * 0.25]); }
-      const wv = many(BOX, new T3.MeshLambertMaterial({ color: '#bfe6e6' }), waves.length); waves.forEach((w, i) => wv.setMatrixAt(i, at(M, w[0], WATER + 0.006, w[1], 0, [w[2], 0.012, 0.028]))); world.add(wv);
+      const wv = many(BOX, new T3.MeshLambertMaterial({ color: '#7fc0cc' }), waves.length); waves.forEach((w, i) => wv.setMatrixAt(i, at(M, w[0], WATER + 0.006, w[1], 0, [w[2], 0.012, 0.028]))); world.add(wv);
 
       // Cây, đá, núi: gom theo loại model rồi vẽ một lượt.
       const bag = new Map(), put = (geo, t, x, h, y, yaw, s, keep) => { if (!bag.has(geo)) bag.set(geo, []); bag.get(geo).push({ t: t.i, m: at(new T3.Matrix4(), x, h, y, yaw, s), near: !keep && Math.hypot(x - t.x, y - t.y) < 0.74 }); };
       const pick = (a) => a[Math.floor(rnd() * a.length)], yaw = () => rnd() * 6.2832, isBase = new Set(m.bases);
-      const G1 = { pine: model('pine', 0.085), round: model('round', 0.074), rock1: model('rock1', 0.13), rock2: model('rock2', 0.12), tuft: TUFT };
-      const mounts = ['mount1', 'mount2', 'mount3'].map((k) => model(k, 0.138, { sy: 0.085 })), hills = ['hill1', 'hill2', 'hill3'].map((k) => model(k, 0.05, { sy: 0.055 }));
+      const TREES = ['#4f9448', '#3c8250', '#74a644'].map((leaf) => [model('pine', 0.108, { leaf }), model('round', 0.098, { leaf })]), tree = (mix) => pick(TREES)[rnd() < mix ? 0 : 1];
+      const G1 = { rock1: model('rock1', 0.13), rock2: model('rock2', 0.12), tuft: TUFT };
+      const mounts = ['mount1', 'mount2', 'mount3'].map((k) => model(k, 0.138, { sy: 0.1, snow: 1, tint: '#d9cdbf' })), hills = ['hill1', 'hill2', 'hill3'].map((k) => model(k, 0.078, { sy: 0.085, turf: '#a9b765' }));
       smoke = []; gem = null; const gems = [];
       for (const t of T) {
         const { x, y } = t, h = tileH(t);
@@ -249,21 +257,21 @@
         else if (t.site === 'spire') { put(model('spire4', 0.3, { tint: '#b9a6d8' }), t, x, h, y - 0.32, 0.5, 1, true); ring(4, 0.55, 0.72, (u, v) => put(model('spire2', 0.09, { tint: '#b9a6d8' }), t, u, h, v, yaw(), 1, true)); gems.push(t); }
         else if (t.type === 'forest') {
           const mix = n1(x * 0.5, y * 0.5);
-          ring(9, 0.58, 0.84, (u, v) => put(rnd() < mix ? G1.pine : G1.round, t, u, h, v, yaw(), 0.8 + rnd() * 0.45)); ring(4, 0.18, 0.42, (u, v) => put(rnd() < mix ? G1.pine : G1.round, t, u, h, v - 0.1, yaw(), 0.6 + rnd() * 0.25));
+          ring(7, 0.55, 0.8, (u, v) => put(tree(mix), t, u, h, v, yaw(), 0.75 + rnd() * 0.5)); ring(2, 0.15, 0.35, (u, v) => put(tree(mix), t, u, h, v - 0.12, yaw(), 0.6 + rnd() * 0.25));
         } else if (t.type === 'mountain') put(pick(mounts), t, x, h - 0.03, y, Math.PI / 2 + Math.floor(rnd() * 6) * (Math.PI / 3), 0.94 + rnd() * 0.1, true);
         else if (t.type === 'volcano') { const v = own(new T3.Mesh(volcano(rnd), solid)); v.position.set(x, h - 0.02, y); v.castShadow = v.receiveShadow = true; smoke.push(t); }
-        else if (t.type === 'hills') { ring(4, 0.56, 0.68, (u, v) => put(pick(hills), t, u, h - 0.01, v, yaw(), 0.8 + rnd() * 0.4)); ring(3, 0.25, 0.8, (u, v) => put(pick([G1.rock1, G1.rock2]), t, u, h, v, yaw(), 0.6 + rnd() * 0.5)); }
+        else if (t.type === 'hills') { for (const [a, b, z] of [[-0.42, -0.3, 1], [0.44, -0.18, 0.8]]) if (!t.river || dry(x + a, y + b, 0.4)) put(pick(hills), t, x + a, h - 0.01, y + b, yaw(), z * (0.9 + rnd() * 0.2)); ring(2, 0.55, 0.75, (u, v) => put(G1.rock2, t, u, h, v, yaw(), 0.7 + rnd() * 0.4)); }
         else if (t.type === 'swamp') {
           ring(5, 0.45, 0.8, (u, v) => put(model('reed', 0.24), t, u, h, v, yaw(), 0.8 + rnd() * 0.4)); if (rnd() < 0.6) ring(1, 0.45, 0.6, (u, v) => put(model('bare', 0.3, { tint: '#b8b0a8' }), t, u, h, v, yaw(), 1));
           ring(3, 0.1, 0.6, (u, v) => { put(puddle, t, u, h + 0.008, v, yaw(), 0.7 + rnd() * 0.6); put(model('lily', 0.11), t, u + 0.05, h, v, yaw(), 1); });
-        } else { ring(4, 0.3, 0.85, (u, v) => put(G1.tuft, t, u, h, v, yaw(), 0.8 + rnd() * 0.6)); if (rnd() < 0.3) ring(1, 0.5, 0.8, (u, v) => put(pick([G1.rock1, G1.rock2]), t, u, h, v, yaw(), 0.5 + rnd() * 0.4)); if (rnd() < 0.22) ring(1, 0.55, 0.8, (u, v) => put(pick([G1.pine, G1.round]), t, u, h, v, yaw(), 0.9)); }
+        } else { ring(4, 0.3, 0.85, (u, v) => put(G1.tuft, t, u, h, v, yaw(), 0.8 + rnd() * 0.6)); if (rnd() < 0.3) ring(1, 0.5, 0.8, (u, v) => put(pick([G1.rock1, G1.rock2]), t, u, h, v, yaw(), 0.5 + rnd() * 0.4)); if (rnd() < 0.22) ring(1, 0.55, 0.8, (u, v) => put(tree(0.3), t, u, h, v, yaw(), 0.9)); }
       }
       decoOf = T.map(() => []); isTaken = T.map(() => false);
       for (const [geo, list] of bag) { const i = many(geo, solid, list.length, { cast: true, recv: true }); list.forEach((d, k) => { i.setMatrixAt(k, d.m); if (d.near) decoOf[d.t].push({ i, k, m: d.m }); }); world.add(i); }
       if (gems.length) { gem = many(GEM, new T3.MeshLambertMaterial({ color: '#b48cff', emissive: '#6a3fd0', emissiveIntensity: 0.9 }), gems.length, { live: true, cast: true }); gem.userData.at = gems; world.add(gem); }
 
       // Lãnh thổ: nền màu nhạt và gờ màu ở biên.
-      owners = ''; land = [0, 1].map((k) => { const i = many(hexTop, new T3.MeshBasicMaterial({ color: G.TEAM[k].main, transparent: true, opacity: 0.2, depthWrite: false }), T.length, { live: true, count: 0 }); const b = many(BOX, new T3.MeshLambertMaterial({ color: G.TEAM[k].main, emissive: G.TEAM[k].main, emissiveIntensity: 0.35 }), T.length * 6, { live: true, count: 0 }); world.add(i, b); return { i, b }; });
+      owners = ''; land = [0, 1].map((k) => { const i = many(hexTop, new T3.MeshBasicMaterial({ color: G.TEAM[k].main, transparent: true, opacity: 0.13, depthWrite: false }), T.length, { live: true, count: 0 }); const b = many(BOX, new T3.MeshLambertMaterial({ color: G.TEAM[k].main, emissive: G.TEAM[k].main, emissiveIntensity: 0.5 }), T.length * 6, { live: true, count: 0 }); world.add(i, b); return { i, b }; });
 
       const ext = Math.hypot(g.w, g.h) / 2 + 2, s = sun.shadow.camera;
       sun.target.position.set(g.w / 2, 0, g.h / 2); sun.position.set(g.w / 2 - 14, 26, g.h / 2 + 9);
@@ -279,7 +287,7 @@
         let a = 0, b = 0;
         for (const t of T) if (t.owner === k) {
           const h = tileH(t); land[k].i.setMatrixAt(a++, at(M, t.x, h + 0.01, t.y, 0, 0.955));
-          for (let e = 0; e < 6; e++) { const n = t.nb[e]; if (n >= 0 && T[n].owner === k) continue; const p = G.corner(e), q = G.corner(e + 1); land[k].b.setMatrixAt(b++, at(M, t.x + (p[0] + q[0]) * 0.46, h + 0.02, t.y + (p[1] + q[1]) * 0.46, -Math.atan2(q[1] - p[1], q[0] - p[0]), [0.96, 0.05, 0.07])); }
+          for (let e = 0; e < 6; e++) { const n = t.nb[e]; if (n >= 0 && T[n].owner === k) continue; const p = G.corner(e), q = G.corner(e + 1); land[k].b.setMatrixAt(b++, at(M, t.x + (p[0] + q[0]) * 0.46, h + 0.02, t.y + (p[1] + q[1]) * 0.46, -Math.atan2(q[1] - p[1], q[0] - p[0]), [0.97, 0.07, 0.1])); }
         }
         land[k].i.count = a; land[k].b.count = b; land[k].i.instanceMatrix.needsUpdate = land[k].b.instanceMatrix.needsUpdate = true;
       }
@@ -290,8 +298,8 @@
     function makeBuilding(b) {
       const o = new T3.Group(), tm = G.TEAM[b.team].main, add = (geo, x, y, yaw = 0, h = 0) => { const m = new T3.Mesh(geo, solid); m.position.set(x, h, y); m.rotation.y = yaw; m.castShadow = m.receiveShadow = true; o.add(m); return m; };
       const r = { o, kind: b.kind, flags: [], lv: 0 };
-      if (b.kind === 'base') { r.main = add(model('castle', 0.108, { sy: 0.072, team: tm }), 0, 0); for (const [x, y] of [[-0.72, 0.5], [0.72, 0.5], [-0.72, -0.5], [0.72, -0.5]]) r.flags.push(add(model('flag', 0.42, { team: tm }), x, y, Math.PI / 2)); }
-      else if (b.kind === 'tower') add(model('tower', 0.1, { sy: 0.094, team: tm }), 0, 0);
+      if (b.kind === 'base') { r.main = add(model('castle', 0.108, { sy: 0.072, team: tm, warm: 1 }), 0, 0); for (const [x, y] of [[-0.72, 0.5], [0.72, 0.5], [-0.72, -0.5], [0.72, -0.5]]) r.flags.push(add(model('flag', 0.42, { team: tm }), x, y, Math.PI / 2)); }
+      else if (b.kind === 'tower') add(model('tower', 0.1, { sy: 0.094, team: tm, warm: 1 }), 0, 0);
       else if (b.kind === 'farm') { add(model('field', 0.112, { sy: 0.03 }), 0, 0, Math.PI / 2); add(WHEAT, 0, 0); add(model('mill', 0.105, { team: tm }), -0.3, -0.3, 0.35); }
       else if (b.kind === 'lumber') { add(model('lumber', 0.105, { team: tm }), -0.12, -0.2, 0.2); add(model('logs', 0.1), 0.5, 0.34, 0.5); }
       else { add(model('mine', 0.1), -0.05, -0.15, 0); add(model('blocks', 0.12), -0.45, 0.5, 0.4); add(model('flag', 0.3, { team: tm }), 0.52, -0.05, Math.PI / 2); }
@@ -306,11 +314,11 @@
         live.add(b); let r = bld.get(b); if (!r) { r = makeBuilding(b); bld.set(b, r); scene.add(r.o); }
         const shake = !calm && s.time - b.hurt < 0.15 ? Math.sin(now / 12) * 0.025 : 0, grow = b.done < 1 ? 0.12 + 0.88 * b.done : 1;
         r.o.position.set(b.x + shake, tileH(t), b.y); r.o.scale.set(1, grow, 1);
-        if (b.kind === 'base') { const lv = s.players[b.team].level; if (lv !== r.lv) { r.lv = lv; r.main.scale.setScalar([0, 0.8, 0.92, 1.04][lv]); r.flags.forEach((f, i) => (f.visible = i < (lv - 1) * 2)); } }
+        if (b.kind === 'base') { const lv = s.players[b.team].level; if (lv !== r.lv) { r.lv = lv; r.main.scale.setScalar([0, 0.98, 1.08, 1.18][lv]); r.flags.forEach((f, i) => (f.visible = i < (lv - 1) * 2)); } }
       }
       for (const [b, r] of bld) if (!live.has(b)) { scene.remove(r.o); bld.delete(b); }
     }
-    V.topOf = (b, s) => tileH(s.T[b.tile]) + (b.kind === 'base' ? 2.12 * [0, 0.8, 0.92, 1.04][s.players[b.team].level] : b.kind === 'tower' ? 1.55 : 1.25);
+    V.topOf = (b, s) => tileH(s.T[b.tile]) + (b.kind === 'base' ? 2.12 * [0, 0.98, 1.08, 1.18][s.players[b.team].level] : b.kind === 'tower' ? 1.55 : 1.25);
 
     // ---- Quân ----
     const figs = new Map(), pose = new Map();
@@ -320,7 +328,7 @@
       const parts = FIG[kind]({ ...G.TEAM[team], horse: team ? 'horse2' : 'horse' });
       f = { n: 0, kind, parts: parts.map((p, k) => { const i = many(p.g(), solid, MAXU, { live: true, cast: true, recv: true, order: 2, count: 0 }); scene.add(i); if (!k) for (let j = 0; j < MAXU; j++) i.setColorAt(j, COL.setRGB(1, 1, 1)); return { ...p, i }; }) };
       // Bóng màu phe hiện ra khi quân bị cây hay núi che.
-      f.ghost = many(f.parts[0].i.geometry, hidden[team], MAXU, { order: 1, count: 0 }); f.ghost.instanceMatrix = f.parts[0].i.instanceMatrix; scene.add(f.ghost);
+      f.ghost = many(f.parts[0].i.geometry, hidden[team], MAXU, { live: true, order: 1, count: 0 }); scene.add(f.ghost);
       figs.set(key, f); return f;
     }
     const loads = {}; for (const k in LOADS) scene.add((loads[k] = many(LOADS[k](), solid, MAXU, { live: true, cast: true, order: 2, count: 0 })));
@@ -330,7 +338,7 @@
 
     function drawUnits(A, al, dt) {
       const s = A.sim, g = map.grid; let nm = 0; const nl = { food: 0, wood: 0, stone: 0 };
-      for (const f of figs.values()) f.n = 0;
+      for (const f of figs.values()) f.n = f.ng = 0;
       const alive = new Set();
       for (const u of s.units) {
         const f = fig(u.kind, u.team); if (f.n >= MAXU) continue;
@@ -341,8 +349,10 @@
         p.a = turn(p.a, want, Math.min(1, dt * 10)); p.h += (gh - p.h) * Math.min(1, dt * 14); p.w += ((moving ? 1 : 0) - p.w) * Math.min(1, dt * 10);
         const ph = u.walk * (u.kind === 'cav' || u.kind === 'beast' ? 7 : 11), since = s.time - u.atk, hit = since < 0.3 ? Math.sin((since / 0.3) * Math.PI) : 0, melee = G.UNITS[u.kind].range < 1.5;
         const lunge = melee ? hit * 0.12 : 0, bob = Math.abs(Math.sin(ph)) * 0.03 * p.w, gallop = f.parts[0].gallop ? Math.sin(ph) * 0.1 * p.w - hit * 0.12 : 0;
-        at(M, x + Math.sin(p.a) * lunge, p.h + bob, y + Math.cos(p.a) * lunge, p.a, 1, gallop);
+        at(M, x + Math.sin(p.a) * lunge, p.h + bob, y + Math.cos(p.a) * lunge, p.a, BIG, gallop);
         const k = f.n++;
+        // Quân mới sinh còn đứng trong thành và phu khuân thì không cần hiện bóng.
+        if (u.kind !== 'worker' && !s.players.some((q) => Math.hypot(x - q.base.x, y - q.base.y) < 0.72)) f.ghost.setMatrixAt(f.ng++, M);
         f.parts.forEach((q, j) => {
           if (!j) { q.i.setMatrixAt(k, M); const c = s.time - u.hit < 0.1 ? 2.6 : 1; q.i.setColorAt(k, COL.setRGB(c, c, c)); return; }
           let rx = 0, push = 0;
@@ -351,10 +361,10 @@
           q.i.setMatrixAt(k, M2.multiplyMatrices(M, at(M2, q.at[0], q.at[1], q.at[2] + push, 0, 1, rx)));
         });
         if (u.load && u.job) { const r = G.BUILD[u.job.kind].res; if (nl[r] < MAXU) loads[r].setMatrixAt(nl[r]++, M); }
-        if (A.sel.has(u.id) && nm < MAXU) marks.setMatrixAt(nm++, at(M2, x, p.h + 0.03, y, 0, u.kind === 'cav' || u.kind === 'siege' ? 1.45 : 1));
+        if (A.sel.has(u.id) && nm < MAXU) marks.setMatrixAt(nm++, at(M2, x, p.h + 0.03, y, 0, (u.kind === 'cav' || u.kind === 'siege' ? 1.45 : 1) * BIG));
       }
       for (const u of pose.keys()) if (!alive.has(u)) pose.delete(u);
-      for (const f of figs.values()) { for (const q of f.parts) { q.i.count = f.n; q.i.instanceMatrix.needsUpdate = true; } f.parts[0].i.instanceColor.needsUpdate = true; f.ghost.count = f.kind === 'worker' ? 0 : f.n; }
+      for (const f of figs.values()) { for (const q of f.parts) { q.i.count = f.n; q.i.instanceMatrix.needsUpdate = true; } f.parts[0].i.instanceColor.needsUpdate = true; f.ghost.count = f.ng; f.ghost.instanceMatrix.needsUpdate = true; }
       for (const r in loads) { loads[r].count = nl[r]; loads[r].instanceMatrix.needsUpdate = true; }
       marks.count = nm; marks.instanceMatrix.needsUpdate = true;
     }

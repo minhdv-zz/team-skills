@@ -34,7 +34,8 @@
     $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false;
     ui(); fit();
     const b = A.sim.players[ME].base;
-    if (minZ < 34) { A.cam.z = 44; A.cam.x = b.x; A.cam.y = b.y; clampCam(); }
+    if (V3 && minZ >= 34 || V3 && W > 900) { const up = A.map.portrait; A.cam.z = Math.max(44, minZ * 1.4); A.cam.x = b.x + (up ? 0 : 5); A.cam.y = b.y - (up ? 3 : 0); clampCam(); } // Vào trận nhìn gần thành mình, cuộn chuột để xem cả đảo.
+    else if (minZ < 34) { A.cam.z = 44; A.cam.x = b.x; A.cam.y = b.y; clampCam(); }
   }
   const newSeed = () => 1 + Math.floor(Math.random() * 999999);
   function menu() { A.state = 'menu'; closeTile(); $('hud').hidden = $('end').hidden = $('pause').hidden = true; $('menu').hidden = false; A.sim = new G.Sim(A.map); A.sel.clear(); A.fx = []; fit(); }
@@ -130,7 +131,7 @@
       if (b.done < 1) bar3(b.x, b.y + 0.55, 0.1, 0.9, b.done, '#fff');
       else if (b.hp < b.max - 1) bar3(b.x, b.y, V3.topOf(b, s) + 0.12, b.kind === 'base' ? 1.5 : 0.9, b.hp / b.max, G.TEAM[b.team].main);
     }
-    for (const u of s.units) if (u.hp < u.max - 0.5 || A.sel.has(u.id)) bar3(u.px + (u.x - u.px) * al, u.py + (u.y - u.py) * al, V3.heightOf(u) + (u.kind === 'cav' ? 1.2 : u.kind === 'beast' ? 1.05 : 0.82), 0.42, u.hp / u.max, G.TEAM[u.team].main);
+    for (const u of s.units) if (u.hp < u.max - 0.5 || A.sel.has(u.id)) bar3(u.px + (u.x - u.px) * al, u.py + (u.y - u.py) * al, V3.heightOf(u) + (u.kind === 'cav' ? 1.15 : u.kind === 'beast' ? 0.86 : 0.78) * V3.big, 0.42, u.hp / u.max, G.TEAM[u.team].main);
     A.fx = A.fx.filter((f) => now - f.at < f.len);
     for (const f of A.fx) {
       const k = (now - f.at) / f.len; ctx.globalAlpha = 1 - k * k;
@@ -294,8 +295,8 @@
   ];
   const dHome = (i) => A.sim.flow(A.sim.players[ME].tile).d[i];
   function spot(kind) {
-    let best = -1;
-    for (const t of A.sim.T) if (t.owner === ME && !t.b && !t.river && !t.site && t.type === G.BUILD[kind].on && (best < 0 || dHome(t.i) < dHome(best))) best = t.i;
+    let best = -1; const behind = V3 ? A.sim.T[A.sim.players[ME].tile].nb[4] : -1, far = (i) => dHome(i) + (i === behind ? 1.5 : 0); // Ô ngay sau thành bị thành che nên để gợi ý sau cùng.
+    for (const t of A.sim.T) if (t.owner === ME && !t.b && !t.river && !t.site && t.type === G.BUILD[kind].on && (best < 0 || far(t.i) < far(best))) best = t.i;
     return best;
   }
   function hintTile() { const g = GOALS[A.goal]; return g.tile ? g.tile() : -1; }
