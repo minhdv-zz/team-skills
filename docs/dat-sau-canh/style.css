@@ -13,7 +13,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2733; color: var(--text); font: 500 17px/1.35 Alegreya, sans-serif; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+#gl, #view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+.credit a { color: inherit; }
+.credit { margin: 10px 0 0; font-size: 13px; color: var(--dim); }
 button { font: inherit; color: inherit; cursor: pointer; border: 2px solid var(--ink); background: var(--key); border-radius: 6px; touch-action: manipulation; }
 button:hover { background: var(--key-hi); }
 button:active { transform: translateY(1px); }

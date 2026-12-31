@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#1c2733">
 <title>Đất Sáu Cạnh</title>
-<link rel="stylesheet" href="style.css?v=202612311">
+<link rel="stylesheet" href="style.css?v=202612313">
 </head>
 <body>
+<canvas id="gl" aria-hidden="true"></canvas>
 <canvas id="view" aria-label="Bản đồ trận đấu"></canvas>
 
 <div id="hud" hidden>
@@ -46,6 +47,7 @@
     <p id="diffNote"></p>
     <button id="bStart" class="big">Vào trận</button>
     <button id="bNew" class="plain">Đổi bản đồ khác</button>
+    <p class="credit">Mô hình 3D: KayKit (CC0). Ngựa và gấu: David OReilly, <a href="https://creativecommons.org/licenses/by/4.0/deed.vi" target="_blank" rel="noopener">CC BY 4.0</a>, đã chỉnh sửa.</p>
   </div>
 </div>
 
@@ -69,12 +71,15 @@
   </div>
 </div>
 
-<script src="js/hex.js?v=202612311"></script>
-<script src="js/map.js?v=202612311"></script>
-<script src="js/sim.js?v=202612311"></script>
-<script src="js/ai.js?v=202612311"></script>
-<script src="js/art.js?v=202612311"></script>
-<script src="js/sound.js?v=202612311"></script>
-<script src="js/game.js?v=202612311"></script>
+<script src="js/hex.js?v=202612313"></script>
+<script src="js/map.js?v=202612313"></script>
+<script src="js/sim.js?v=202612313"></script>
+<script src="js/ai.js?v=202612313"></script>
+<script src="js/art.js?v=202612313"></script>
+<script src="js/sound.js?v=202612313"></script>
+<script src="js/three.min.js?v=202612313"></script>
+<script src="js/models.js?v=202612313"></script>
+<script src="js/view3d.js?v=202612313"></script>
+<script src="js/game.js?v=202612313"></script>
 </body>
 </html>

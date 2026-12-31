@@ -3,8 +3,10 @@
   const G = globalThis.HG, $ = (id) => document.getElementById(id);
   const cv = $('view'), ctx = cv.getContext('2d'), ME = 0, FOE = 1, DT = 0.05;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const V3 = new URLSearchParams(location.search).has('2d') ? null : G.makeView3D($('gl')); // null khi máy không có WebGL: vẽ 2D như cũ
+  const TILT = V3 ? V3.S : 1; // Camera nghiêng nên chiều dọc bản đồ bị ép lại.
   const A = (G.app = { sim: null, ai: null, map: null, art: null, state: 'menu', speed: 1, diff: 'normal', sel: new Set(), tile: -1, hover: -1, rallyMode: false, cam: { x: 0, y: 0, z: 40 }, fx: [], goal: 0 });
-  let W = 0, H = 0, dpr = 1, acc = 0, prev = 0, minZ = 20, box = null, uiT = 0;
+  let W = 0, H = 0, dpr = 1, acc = 0, prev = 0, minZ = 20, lean = 0, box = null, uiT = 0;
 
   const ICONS = {
     pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
@@ -18,7 +20,7 @@
   function newMap(seed) {
     A.map = G.makeMap(seed, innerHeight > innerWidth * 1.05);
     A.sim = new G.Sim(A.map);
-    A.art = G.paintMap(A.map, Math.min(innerWidth, innerHeight) < 600 ? 66 : 80);
+    if (V3) V3.setMap(A.map); else A.art = G.paintMap(A.map, Math.min(innerWidth, innerHeight) < 600 ? 66 : 80);
     A.fx = []; A.sel.clear(); A.tile = -1;
     resize(); fit();
   }
@@ -55,35 +57,47 @@
 
   // ---- Camera ----
   const narrow = () => W <= 620 && H > 520; // Điện thoại cầm dọc, khớp với @media trong style.css.
+  // Khoảng trống phía trên bảng màn đầu; hẹp quá thì để bản đồ nằm sau bảng.
+  const above = () => (V3 && innerHeight > innerWidth ? $('menu').firstElementChild.getBoundingClientRect().top : 0);
   function insets() {
-    if (A.state === 'menu') return innerWidth > 900 ? { l: Math.round(innerWidth * 0.06) + 440, r: 10, t: 10, b: 10 } : { l: 0, r: 0, t: 0, b: 0 };
+    if (A.state === 'menu') return innerWidth > 900 ? { l: Math.round(innerWidth * 0.06) + 440, r: 10, t: 10, b: 10 } : above() > 190 ? { l: 12, r: 12, t: 24, b: innerHeight - above() + 14 } : { l: 0, r: 0, t: 0, b: 0 };
     return narrow() ? { l: 4, r: 4, t: 150, b: 190 } : { l: 10, r: 10, t: 58, b: 122 };
   }
   function resize() {
     dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    if (V3) V3.resize(W, H, dpr);
     if (!A.map) return;
-    const g = A.map.grid, i = insets();
-    minZ = Math.min((W - i.l - i.r) / (g.w + 2.2), (H - i.t - i.b) / (g.h + 2));
+    const p = whole(); minZ = p.z;
+    // Phối cảnh làm tâm nhìn lệch so với tâm bản đồ; nhớ phần lệch để lúc giới hạn camera cộng vào.
+    const i = insets(); lean = p.y - (A.map.grid.h / 2 - (i.t - i.b) / 2 / p.z / TILT);
     clampCam();
   }
-  function fit() {
-    resize();
-    const g = A.map.grid, i = insets();
-    A.cam.z = minZ;
-    A.cam.x = g.w / 2 - (i.l - i.r) / 2 / minZ; A.cam.y = g.h / 2 - (i.t - i.b) / 2 / minZ;
+  // Góc nhìn thấy trọn bản đồ trong phần màn hình không bị giao diện che.
+  function whole() {
+    const g = A.map.grid, i = insets(), c = { z: Math.min((W - i.l - i.r) / (g.w + 2.2), (H - i.t - i.b) / (g.h + 2) / TILT) };
+    c.x = g.w / 2 - (i.l - i.r) / 2 / c.z; c.y = g.h / 2 - (i.t - i.b) / 2 / c.z / TILT;
+    if (V3) for (let n = 0; n < 24; n++) {
+      V3.look(c);
+      const p = [[-1.1, -1, 1], [g.w + 1.1, -1, 1], [-1.1, g.h + 1, -0.3], [g.w + 1.1, g.h + 1, -0.3]].map((q) => V3.project(...q)), xs = p.map((q) => q.x), ys = p.map((q) => q.y);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      c.z *= Math.min((W - i.l - i.r) / (x1 - x0), (H - i.t - i.b) / (y1 - y0));
+      c.x += ((x0 + x1) / 2 - (i.l + W - i.r) / 2) / c.z; c.y += ((y0 + y1) / 2 - (i.t + H - i.b) / 2) / c.z / TILT;
+    }
+    return c;
   }
+  function fit() { resize(); Object.assign(A.cam, whole()); }
   function clampCam() {
     const c = A.cam, g = A.map.grid, i = insets();
     c.z = Math.max(minZ, Math.min(130, c.z));
-    const lim = (v, len, size, a, b) => { // Giữ bản đồ trong vùng không bị giao diện che.
-      const lo = (size / 2 - a) / c.z - 3.5, hi = len + 3.5 - (size / 2 - b) / c.z;
+    const lim = (v, len, size, a, b, k = 1) => { // Giữ bản đồ trong vùng không bị giao diện che.
+      const lo = (size / 2 - a) / c.z / k - 3.5, hi = len + 3.5 - (size / 2 - b) / c.z / k;
       return lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v));
     };
-    c.x = lim(c.x, g.w, W, i.l, i.r); c.y = lim(c.y, g.h, H, i.t, i.b);
+    c.x = lim(c.x, g.w, W, i.l, i.r); c.y = lim(c.y - lean, g.h, H, i.t, i.b, TILT) + lean;
   }
-  const toWorld = (sx, sy) => ({ x: (sx - W / 2) / A.cam.z + A.cam.x, y: (sy - H / 2) / A.cam.z + A.cam.y });
-  const toScreen = (x, y) => ({ x: (x - A.cam.x) * A.cam.z + W / 2, y: (y - A.cam.y) * A.cam.z + H / 2 });
+  const toWorld = (sx, sy) => V3 ? (V3.look(A.cam), V3.unproject(sx, sy, 0.03)) : ({ x: (sx - W / 2) / A.cam.z + A.cam.x, y: (sy - H / 2) / A.cam.z + A.cam.y });
+  const toScreen = (x, y, h = 0) => V3 ? (V3.look(A.cam), V3.project(x, y, h)) : ({ x: (x - A.cam.x) * A.cam.z + W / 2, y: (y - A.cam.y) * A.cam.z + H / 2 });
   function zoomAt(sx, sy, k) {
     const a = toWorld(sx, sy);
     A.cam.z = Math.max(minZ, Math.min(130, A.cam.z * k));
@@ -103,7 +117,37 @@
     ctx.fillStyle = col; ctx.fillRect(x - w / 2, y, w * Math.max(0, f), 0.09);
   }
 
+  // Lớp vẽ đè lên cảnh 3D: thanh máu, chữ, vòng tròn, khung chọn.
+  function draw3d(al, now) {
+    const s = A.sim, T = s.T, goals = new Set(); V3.look(A.cam);
+    if (A.sel.size) for (const u of s.units) if (A.sel.has(u.id) && u.order) goals.add(u.order.tile);
+    V3.render(A, al, now, { calm, step: DT, goals: [...goals], hint: A.state === 'play' ? hintTile() : -1, pulse: calm ? 0.8 : 0.6 + 0.4 * Math.sin(now / 260) });
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.lineJoin = ctx.lineCap = 'round';
+    const flat = (t, r, f) => { const h = V3.ground(t); ctx.beginPath(); for (let k = 0; k <= 32; k++) { const a = -1.57 + (6.2832 * f * k) / 32, p = V3.project(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r, h + 0.04); k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); } };
+    const bar3 = (x, y, h, w, f, col) => { const p = V3.project(x, y, h), k = p.k, th = Math.max(3, 0.085 * k), ww = Math.max(14, w * k); ctx.fillStyle = 'rgba(20,19,27,.85)'; ctx.fillRect(p.x - ww / 2 - 1.5, p.y - 1.5, ww + 3, th + 3); ctx.fillStyle = col; ctx.fillRect(p.x - ww / 2, p.y, ww * Math.max(0, Math.min(1, f)), th); };
+    for (const t of T) {
+      const b = t.b; if (!b || b.hp <= 0) continue;
+      if (b.done < 1) bar3(b.x, b.y + 0.55, 0.1, 0.9, b.done, '#fff');
+      else if (b.hp < b.max - 1) bar3(b.x, b.y, V3.topOf(b, s) + 0.12, b.kind === 'base' ? 1.5 : 0.9, b.hp / b.max, G.TEAM[b.team].main);
+    }
+    for (const u of s.units) if (u.hp < u.max - 0.5 || A.sel.has(u.id)) bar3(u.px + (u.x - u.px) * al, u.py + (u.y - u.py) * al, V3.heightOf(u) + (u.kind === 'cav' ? 1.2 : u.kind === 'beast' ? 1.05 : 0.82), 0.42, u.hp / u.max, G.TEAM[u.team].main);
+    A.fx = A.fx.filter((f) => now - f.at < f.len);
+    for (const f of A.fx) {
+      const k = (now - f.at) / f.len; ctx.globalAlpha = 1 - k * k;
+      if (f.t === 'text') { const p = V3.project(f.x, f.y + 1, 1.5 + k * 0.8), z = Math.max(13, 0.34 * p.k); ctx.font = `800 ${z}px Alegreya, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = z * 0.28; ctx.strokeStyle = G.INK; ctx.fillStyle = f.col; ctx.strokeText(f.s, p.x, p.y); ctx.fillText(f.s, p.x, p.y); }
+      else if (f.t === 'ring') { flat({ x: f.x, y: f.y, type: 'grass' }, f.r * (0.3 + 0.7 * k), 1); ctx.strokeStyle = f.col; ctx.lineWidth = (0.1 * (1 - k) + 0.02) * A.cam.z; ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1; drawBox();
+  }
+  function drawBox() {
+    if (!box) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.strokeRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+  }
+
   function draw(al, now) {
+    if (V3) return draw3d(al, now);
     const s = A.sim, T = s.T, c = A.cam, z = c.z * dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#1c2733'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -164,11 +208,7 @@
       else { const q = at(Math.max(0, f - 0.12)); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.strokeStyle = G.INK; ctx.lineWidth = 0.07; ctx.stroke(); ctx.strokeStyle = '#fff4d0'; ctx.lineWidth = 0.028; ctx.stroke(); }
     }
     drawFx(now);
-    if (box) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-      ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.strokeRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
-    }
+    drawBox();
   }
   function drawBuilding(b, s, now) {
     if (b.hp <= 0) return; // Thành đã sập thì chỉ còn khói bụi.
@@ -346,7 +386,7 @@
   function openTile(i) { A.tile = i; $('tile').dataset.k = ''; tilePanel();
     if (narrow()) { // Màn hẹp: trượt bản đồ lên để bảng không che ô vừa chọn.
       const t = A.sim.T[i], over = toScreen(t.x, t.y).y + A.cam.z - parseFloat($('tile').style.top) + 6;
-      if (over > 0) A.cam.y += over / A.cam.z;
+      if (over > 0) A.cam.y += over / A.cam.z / TILT;
     }
   }
   function closeTile() { A.tile = -1; $('tile').hidden = true; }
@@ -402,13 +442,27 @@
   }
   function selectAll() { A.sel = new Set(A.sim.soldiers(ME).map((u) => u.id)); closeTile(); G.sound.play('tap'); if (!A.sel.size) toast('Bạn chưa có quân', 'bad'); ui(); }
   function rallyMode() { A.rallyMode = !A.rallyMode; if (A.rallyMode) toast('Chọn ô để quân mới sinh tập hợp'); ui(); }
-  function unitAt(w, rad) { let b = null, bd = rad; for (const u of A.sim.soldiers(ME)) { const d = Math.hypot(u.x - w.x, u.y - 0.22 - w.y); if (d < bd) { bd = d; b = u; } } return b; }
+  // Chọn theo vị trí trên màn hình, vì quân và nhà có chiều cao. at: ngang tầm ngực quân.
+  const at = (u) => toScreen(u.x, V3 ? u.y : u.y - 0.22, V3 ? V3.heightOf(u) + 0.3 : 0);
+  function unitAt(sx, sy, px, list) { let b = null, bd = px; for (const u of list) { const p = at(u), d = Math.hypot(p.x - sx, p.y - sy); if (d < bd) { bd = d; b = u; } } return b; }
+  function tileAt(sx, sy) {
+    const w = toWorld(sx, sy), i = A.map.grid.pick(w.x, w.y), g = A.sim.T[i];
+    if (V3 && !(g && g.owner === ME && !g.b)) { // Bấm trúng thân thành hay tháp thì tính là ô của nó, không phải ô bị che phía sau.
+      let hit = -1, near = -1e9;
+      for (const t of A.sim.T) if (t.b && (t.b.kind === 'base' || t.b.kind === 'tower')) {
+        const p = toScreen(t.x, t.y), q = toScreen(t.x, t.y, V3.topOf(t.b, A.sim) * 0.8);
+        if (Math.abs(sx - p.x) < p.k * (t.b.kind === 'base' ? 0.55 : 0.3) && sy < p.y && sy > q.y && t.y > near) { hit = t.i; near = t.y; }
+      }
+      if (hit >= 0) return hit;
+    }
+    return i;
+  }
 
   let lastTap = { id: 0, at: 0 };
   function tap(sx, sy, touch, add) {
-    const w = toWorld(sx, sy), i = A.map.grid.pick(w.x, w.y), s = A.sim;
+    const i = tileAt(sx, sy), s = A.sim;
     if (A.rallyMode) { if (i >= 0 && run({ type: 'rally', tile: i }, 'order')) { A.rallyMode = false; ui(); } return; }
-    const u = unitAt(w, Math.max(0.36, touch ? 20 / A.cam.z : 0));
+    const u = unitAt(sx, sy, Math.max(0.36 * A.cam.z, touch ? 20 : 0), s.soldiers(ME));
     if (u) {
       const now = performance.now(), twice = lastTap.id === u.id && now - lastTap.at < 350;
       lastTap = { id: u.id, at: now };
@@ -419,7 +473,7 @@
     }
     if (i < 0) { closeTile(); return; }
     const t = s.T[i];
-    const foe = s.units.some((v) => v.team !== ME && Math.hypot(v.x - w.x, v.y - 0.2 - w.y) < 0.5) || (t.b && t.b.team === FOE);
+    const foe = unitAt(sx, sy, 0.5 * A.cam.z, s.units.filter((v) => v.team !== ME)) || (t.b && t.b.team === FOE);
     if (A.sel.size && G.passable(t) && (foe || t.owner !== ME)) { order(i); closeTile(); return; }
     if (A.tile === i) closeTile(); else { openTile(i); G.sound.play('tap'); }
   }
@@ -434,29 +488,29 @@
   });
   cv.addEventListener('pointermove', (e) => {
     const p = ptr.get(e.pointerId);
-    if (!p) { if (e.pointerType === 'mouse' && A.map) { const w = toWorld(e.clientX, e.clientY); A.hover = A.map.grid.pick(w.x, w.y); } return; }
+    if (!p) { if (e.pointerType === 'mouse' && A.map) A.hover = tileAt(e.clientX, e.clientY); return; }
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     if (Math.hypot(p.x - p.x0, p.y - p.y0) > (p.touch ? 10 : 5)) p.moved = true;
     if (ptr.size === 2) {
       const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-      A.cam.x -= dx / 2 / A.cam.z; A.cam.y -= dy / 2 / A.cam.z;
+      A.cam.x -= dx / 2 / A.cam.z; A.cam.y -= dy / 2 / A.cam.z / TILT;
       if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d; return;
     }
     if (!p.moved) return;
-    if (p.touch || p.btn !== 0) { A.cam.x -= dx / A.cam.z; A.cam.y -= dy / A.cam.z; clampCam(); }
+    if (p.touch || p.btn !== 0) { A.cam.x -= dx / A.cam.z; A.cam.y -= dy / A.cam.z / TILT; clampCam(); }
     else box = { x0: p.x0, y0: p.y0, x1: p.x, y1: p.y };
   });
   function up(e, cancel) {
     const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); pinch = 0;
     if (cancel || A.state !== 'play') { box = null; return; }
     if (box && p.btn === 0 && !p.touch) {
-      const a = toWorld(Math.min(box.x0, box.x1), Math.min(box.y0, box.y1)), b = toWorld(Math.max(box.x0, box.x1), Math.max(box.y0, box.y1)); box = null;
+      const x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1), y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1), m = 0.12 * A.cam.z; box = null;
       if (!e.shiftKey) A.sel.clear();
-      for (const u of A.sim.soldiers(ME)) if (u.x > a.x - 0.1 && u.x < b.x + 0.1 && u.y > a.y - 0.05 && u.y - 0.45 < b.y) A.sel.add(u.id);
+      for (const u of A.sim.soldiers(ME)) { const q = at(u); if (q.x > x0 - m && q.x < x1 + m && q.y > y0 - m && q.y < y1 + m) A.sel.add(u.id); }
       closeTile(); ui(); return;
     }
     if (p.moved) return;
-    if (p.btn === 2) { const w = toWorld(p.x, p.y), i = A.map.grid.pick(w.x, w.y); closeTile(); if (i < 0) return; if (A.sel.size) order(i); else toast('Chọn quân trước, rồi bấm chuột phải để điều quân'); }
+    if (p.btn === 2) { const i = tileAt(p.x, p.y); closeTile(); if (i < 0) return; if (A.sel.size) order(i); else toast('Chọn quân trước, rồi bấm chuột phải để điều quân'); }
     else if (p.btn === 0) tap(p.x, p.y, p.touch, e.shiftKey);
   }
   cv.addEventListener('pointerup', (e) => up(e)); cv.addEventListener('pointercancel', (e) => up(e, true));
