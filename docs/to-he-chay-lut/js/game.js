@@ -1,7 +1,7 @@
 // Nối mọi thứ lại: điều khiển, giao diện, vòng lặp trận đấu.
 (function () {
   'use strict';
-  const { Sim, KINDS, HEROES, SKILLS, UPS, ITEMS, LEVELS, MAP_R, STEP } = TH, $ = (id) => document.getElementById(id), hyp = Math.hypot;
+  const { Sim, KINDS, HEROES, SKILLS, UPS, ITEMS, LEVELS, MAP_R, STEP, PEACE } = TH, $ = (id) => document.getElementById(id), hyp = Math.hypot;
   const css = (c) => '#' + c.toString(16).padStart(6, '0');
   const over = $('over'), ctx = over.getContext('2d'), map = $('map').getContext('2d'), touch = matchMedia('(pointer:coarse)').matches;
   const store = { get(k, d) { try { return localStorage.getItem('tohe.' + k) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('tohe.' + k, v); } catch (e) { /* trình duyệt chặn lưu thì thôi */ } } };
@@ -19,7 +19,7 @@
     sim = new Sim({ level, seed: q || undefined, noHuman: demo, hero }); me = sim.armies[0]; view.load(sim); acc = 0; dead = false; offerSeen = null; watch = null; endT = 0; ptr.on = false; keys.clear(); $('cards').replaceChildren(); $('ups').dataset.k = ''; floats.length = 0; $('say').className = '';
     if (demo) { mode = 'menu'; $('hud').hidden = true; return; }
     me.auto = false; setAuto(store.get('auto') === '1'); mode = 'play'; $('hud').hidden = false; for (const i of ['menu', 'pause', 'end']) $(i).hidden = true;
-    $('hud').classList.remove('watch'); ui(); say(touch ? 'Kéo ngón tay để chạy, tự đánh khi tới gần' : 'Giữ chuột để chạy, tự đánh khi tới gần');
+    $('hud').classList.remove('watch'); ui(); say(touch ? `Kéo ngón tay để chạy, nhặt bột mau! ${PEACE} giây nữa mới đánh nhau` : `Giữ chuột để chạy, nhặt bột mau! ${PEACE} giây nữa mới đánh nhau`, '', 5);
   }
   const setAuto = (v) => { me.auto = v; if (!v) me.dx = me.dz = 0; $('bAuto').setAttribute('aria-pressed', v); $('bAuto').textContent = v ? 'Đang tự chạy' : 'Tự chạy'; store.set('auto', v ? '1' : '0'); };
   const told = new Set(), tip = (k) => !told.has(k) && !!told.add(k); // lời nhắc chỉ hiện lần đầu
@@ -163,6 +163,7 @@
       else if (e.t === 'gift') { if (mine) { THS.play('gift'); say(me.items.length > 1 ? `Cất thêm ${ITEMS[e.k].name.toLowerCase()}` : `${ITEMS[e.k].name}: ${touch ? 'bấm nút vàng' : 'bấm E'} để dùng`, 'good'); } }
       else if (e.t === 'drum') { if (mine) { THS.play('drum'); say('Trống hội! Đánh đau và chạy nhanh hơn', 'good'); } }
       else if (e.t === 'item') { if (mine || view.seen(e.A.x, e.A.z)) THS.play('item'); if (!mine && e.k === 'keo' && me.stick > 2.9) say(`${e.A.name} ném kẹo dính chân bạn!`, 'bad'); }
+      else if (e.t === 'fight') { THS.play('drum'); if (!dead) say('Hết giờ nhặt bột, đánh nhau thôi!', 'bad', 3); }
       else if (e.t === 'boss') { THS.play('boss'); say('Thuồng luồng lên bờ!', 'bad', 3); }
       else if (e.t === 'tide') { if (e.on) { THS.play('drum'); if (!dead) say('Nước dâng! Vào vòng trắng!', 'bad', 3); } }
       else if (e.t === 'out') { if (mine) finish(); else if (e.by === me) { THS.play('stall'); say(`Đã hạ ${e.A.name}!`, 'good'); } }

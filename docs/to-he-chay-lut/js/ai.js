@@ -31,7 +31,7 @@
     // 2. Nhìn quanh: ai đánh được, ai phải tránh.
     const mine = sim.might(A), calm = sim.time < 40, tight = Z.r < 16; let prey = null, ps = -1e9, fear = null, fd = 99;
     for (const B of sim.armies) {
-      if (B === A || !B.alive) continue;
+      if (B === A || !B.alive || sim.truce(A, B)) continue;
       const d = hyp(B.x - A.x, B.z - A.z) - A.rad - B.rad, q = sim.might(B) / Math.max(1, mine), see = Math.min(6 + skill * 8, 5 + sim.time * 0.045);
       if (d < 12 && q > 1.25 && d < fd) { fear = B; fd = d; }
       if (calm && d > 3.5) continue; if (B.human && skill < 0.5 && sim.time < 60 && d > 3) continue;

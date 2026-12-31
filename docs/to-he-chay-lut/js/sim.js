@@ -11,15 +11,16 @@
   // range của nhân vật tính từ mép người này tới mép người kia; spd là mét/giây.
   const KINDS = {
     ga:    { name: 'Gà trống', role: 'Mổ nhanh, chạy nhanh',       hp: 1000, atk: 36, cd: 0.42, range: 1.1, r: 0.46, spd: 7.5 },
-    coc:   { name: 'Cóc tía',  role: 'Phun từ xa, máu mỏng',       hp: 820, atk: 40, cd: 0.75, range: 9,   r: 0.48, spd: 6.9, shot: 'spit' },
+    coc:   { name: 'Cóc tía',  role: 'Phun từ xa, máu mỏng',       hp: 840, atk: 42, cd: 0.75, range: 9,   r: 0.48, spd: 6.9, shot: 'spit' },
     ca:    { name: 'Cá chép',  role: 'Tự hồi máu, cấp 8 hóa rồng', hp: 900, atk: 30, cd: 0.6,  range: 7.5, r: 0.5,  spd: 7.0, shot: 'drop', wet: 0.5 },
     trau:  { name: 'Trâu',     role: 'Trâu bò, húc văng địch',     hp: 1420, atk: 56, cd: 0.95, range: 1.3, r: 0.72, spd: 6.7, sweep: 2.6 },
     ho:    { name: 'Hổ',       role: 'Vồ xa, cắn rất đau',         hp: 1040, atk: 60, cd: 0.8,  range: 1.2, r: 0.66, spd: 7.2 },
-    rong:  { name: 'Rồng',     role: 'Phun lửa cả vùng',           hp: 1000, atk: 44, cd: 0.9,  range: 8,   r: 0.72, spd: 7.1, shot: 'fire', splash: 2.6, wet: 0.5 },
+    rong:  { name: 'Rồng',     role: 'Phun lửa cả vùng',           hp: 960,  atk: 40, cd: 0.9,  range: 8,   r: 0.72, spd: 7.1, shot: 'fire', splash: 2.6, wet: 0.5 },
     chuot: { name: 'Chuột đồng', role: '',  hp: 110,  atk: 14,  cd: 0.9, range: 1.2, r: 0.45, cost: 0.9, spd: 4 },
     thuong: { name: 'Thuồng luồng', role: '', hp: 4200, atk: 120, cd: 1.5, range: 10, r: 1.7, cost: 15,  spd: 4, shot: 'wave', splash: 3, wet: 0.02 },
   };
   const HEROES = ['ga', 'coc', 'ca', 'trau', 'ho'];
+  const PEACE = 20;        // mấy giây đầu trận người chơi chưa đánh được nhau, chỉ nhặt bột và đánh chuột
   const EVOLVE = 8;        // cấp cá chép hóa rồng
 
   // Chiêu riêng của từng con, bấm phím cách. dmg là số lần sức đánh thường.
@@ -71,7 +72,7 @@
   const LEVELS = {
     de:  { name: 'Dễ',  income: 0.62, skill: 0.4, hit: 0.75,  note: 'Máy phản ứng kém, lớn chậm, đánh bạn nhẹ tay.' },
     vua: { name: 'Vừa', income: 0.85, skill: 0.65, hit: 0.9,  note: 'Máy lớn chậm hơn bạn chút xíu, nhưng biết chọn kẻ yếu để đánh.' },
-    kho: { name: 'Khó', income: 1.05, skill: 1.0,  hit: 1.0,  note: 'Máy lớn nhanh hơn bạn, né đòn và chạy lụt rất khéo.' },
+    kho: { name: 'Khó', income: 1.0,  skill: 1.0,  hit: 1.0,  note: 'Máy lớn nhanh ngang bạn, đánh và chạy lụt rất khéo.' },
   };
 
   const NAMES = ['Tí Sún', 'Bà Năm Bột', 'Cu Tèo', 'Ông Kẹ', 'Bé Na', 'Chú Cuội', 'Tám Khoai', 'Cô Ba Nếp', 'Út Lì', 'Mít Ướt', 'Sáu Lúa', 'Bờm', 'Tư Ếch', 'Mợ Hai Tre', 'Bi Ve', 'Cả Ngố'];
@@ -204,6 +205,7 @@
     }
 
     // ---- nhân vật ----
+    truce(A, B) { return this.time < PEACE && !A.mob && !B.mob; }
     maxHp(A, k) { return KINDS[k].hp * (A.me ? (1 + 0.05 * (A.lvl - 1)) * (1 + 0.18 * A.ups.hp) : 1); }
     unit(A, k, x, z) { return { id: this.uid++, k, A, x, z, px: x, pz: z, vx: 0, vz: 0, hp: 0, cd: this.rnd() * 0.5, seek: this.rnd() * 0.3, tgt: null, ang: A.face, sx: 0, sz: 0, hit: 0, act: 0, born: this.time, run: 0, lift: 0 }; }
     hero(A, k) { A.me = this.unit(A, k, A.x, A.z); A.units = [A.me]; A.me.hp = this.maxHp(A, k); A.skMax = this.skillCd(A); this.grow(A); }
@@ -239,7 +241,7 @@
     // Ngắm giúp: ưu tiên đối thủ nằm phía đang chạy tới, đứng yên thì chọn kẻ gần nhất.
     aim(A, reach, any) {
       const mv = hyp(A.dx, A.dz) > 0.05, dir = mv ? Math.atan2(A.dx, A.dz) : A.face; let b = null, bs = 1e9;
-      for (const B of this.armies.concat(this.camps)) if (B !== A && B.alive) for (const u of B.units) {
+      for (const B of this.armies.concat(this.camps)) if (B !== A && B.alive && !this.truce(A, B)) for (const u of B.units) {
         const d = hyp(u.x - A.x, u.z - A.z) - this.rad(u); if (d > reach || u.hp <= 0 || u.lift > 0) continue;
         let g = Math.abs(Math.atan2(u.x - A.x, u.z - A.z) - dir); if (g > Math.PI) g = Math.PI * 2 - g; if (mv && !any && g > 0.9) continue;
         const s = d + (mv ? g * 4 : 0) + (B.mob ? 5 : 0); if (s < bs) { bs = s; b = u; }
@@ -360,7 +362,7 @@
 
     // ---- đánh nhau ----
     hurt(u, dmg, by, big) {
-      if (u.hp <= 0 || u.lift > 0) return; // đang bay trên không thì không ai chạm tới
+      if (u.hp <= 0 || u.lift > 0 || (by && this.truce(by, u.A))) return; // đang bay trên không thì không ai chạm tới
       const V = u.A, me = V.me === u;
       if (by && by.me) { if (by.ups.crit && this.rnd() < 0.12 * by.ups.crit) { dmg *= 2; big = true; } }
       if (me) { dmg *= Math.pow(0.91, V.ups.armor); if (V.human && by && !by.human) dmg *= by.mob ? 1 : by.hit; }
@@ -379,7 +381,7 @@
     findTarget(u, r, not) {
       let b = null, bd = r; const own = this.rad(u);
       this.near(u.x, u.z, r + own + 2.6, (o) => {
-        if (o.A === u.A || o === not || o.hp <= 0 || o.lift > 0 || (u.A.mob && o.A.mob)) return;
+        if (o.A === u.A || o === not || o.hp <= 0 || o.lift > 0 || (u.A.mob && o.A.mob) || this.truce(u.A, o.A)) return;
         const d = hyp(o.x - u.x, o.z - u.z) - this.rad(o) - own; if (d < bd) { bd = d; b = o; }
       });
       return b;
@@ -443,7 +445,7 @@
     // ---- một bước ----
     step() {
       const dt = STEP; if (this.over) return;
-      this.time += dt; this.tide(dt);
+      this.time += dt; this.tide(dt); if (this.time >= PEACE && this.time - dt < PEACE) this.events.push({ t: 'fight' });
       const Z = this.zone, all = this.armies.concat(this.camps);
       this.grid.clear();
       for (const A of all) if (A.alive) for (const u of A.units) {
@@ -612,5 +614,5 @@
     board() { return this.armies.slice().sort((a, b) => (b.alive - a.alive) || (a.alive ? b.power - a.power : a.rank - b.rank)); }
   }
 
-  root.TH = { Sim, KINDS, HEROES, SKILLS, EVOLVE, BODY, UPS, ITEMS, BUFF, FIELDS, ROADS, YARD, inField, onRoad, TIDE, LEVELS, MAP_R, STEP, rng };
+  root.TH = { Sim, KINDS, HEROES, SKILLS, EVOLVE, PEACE, BODY, UPS, ITEMS, BUFF, FIELDS, ROADS, YARD, inField, onRoad, TIDE, LEVELS, MAP_R, STEP, rng };
 })(globalThis);
