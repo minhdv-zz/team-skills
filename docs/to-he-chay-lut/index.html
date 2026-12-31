@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2c1440">
+<meta name="description" content="Dẫn đàn tò he chạy nước lụt, nhặt bột nặn thêm quân, là đàn cuối cùng còn khô thì thắng.">
+<title>Tò He Chạy Lụt</title>
+<link rel="stylesheet" href="style.css?v=3">
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<canvas id="over" aria-label="Màn chơi"></canvas>
+
+<div id="hud" hidden>
+  <section id="tide" class="plate">
+    <canvas id="map" width="300" height="300" aria-label="Bản đồ nhỏ"></canvas>
+    <div id="tideTxt"><b id="tideT">0:00</b><span id="tideS"></span></div>
+  </section>
+  <section id="board" aria-label="Bảng xếp hạng"></section>
+  <nav id="sys">
+    <button id="bPause" title="Tạm dừng (P)" aria-label="Tạm dừng"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
+    <button id="bSound" title="Âm thanh (M)" aria-label="Âm thanh"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="wave" d="M16 9q2.5 3 0 6M18.5 6.5q5 5.5 0 11"/></svg></button>
+  </nav>
+  <div id="say" role="status"></div>
+  <div id="cards" aria-label="Chọn một thẻ"></div>
+  <section id="mine">
+    <div id="troop"></div>
+    <div id="lvl"><i></i><b></b></div>
+  </section>
+  <div id="acts">
+    <button id="bAuto" aria-pressed="false" title="Đàn tự chạy, tự chọn thẻ (T)">Tự chạy</button>
+    <button id="bDash" title="Lướt nhanh một đoạn (phím cách)"><i></i><span>Lướt</span></button>
+  </div>
+</div>
+
+<div id="menu" class="cover">
+  <div class="sheet">
+    <h1>Tò He<br>Chạy Lụt</h1>
+    <p class="lead">Nước đang dâng, bột gặp nước là tan. Dẫn đàn tò he chạy vào chỗ khô, nhặt bột nặn thêm quân. Đàn cuối cùng còn lại thì thắng.</p>
+    <div id="diff" role="radiogroup" aria-label="Độ khó"></div>
+    <p id="diffNote"></p>
+    <button id="bStart" class="big">Vào trận</button>
+    <ul id="how"></ul>
+  </div>
+</div>
+
+<div id="pause" class="cover" hidden>
+  <div class="sheet small">
+    <h2>Tạm dừng</h2>
+    <button id="bResume" class="big">Chơi tiếp</button>
+    <button id="bQuit" class="plain">Bỏ trận, về màn đầu</button>
+  </div>
+</div>
+
+<div id="end" class="cover" hidden>
+  <div class="sheet small">
+    <h2 id="endT"></h2>
+    <p id="endP"></p>
+    <dl id="endS"></dl>
+    <button id="bAgain" class="big">Chơi trận nữa</button>
+    <button id="bWatch" class="plain">Xem tiếp trận này</button>
+    <button id="bHome" class="plain">Về màn đầu</button>
+  </div>
+</div>
+<div id="fail" class="cover" hidden><div class="sheet small"><h2>Máy này chưa bật đồ họa 3D</h2><p>Game cần WebGL. Hãy thử trình duyệt khác, hoặc bật tăng tốc phần cứng trong cài đặt trình duyệt.</p></div></div>
+
+<script src="js/three.min.js?v=3"></script>
+<script src="js/sim.js?v=3"></script>
+<script src="js/ai.js?v=3"></script>
+<script src="js/models.js?v=3"></script>
+<script src="js/view.js?v=3"></script>
+<script src="js/sound.js?v=3"></script>
+<script src="js/game.js?v=3"></script>
+</body>
+</html>
