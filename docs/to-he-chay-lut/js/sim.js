@@ -18,7 +18,17 @@
     ho:    { name: 'Hổ',       role: 'Nhảy vồ, cắn đau',     hp: 300, atk: 34, cd: 0.9, range: 1.7, r: 0.75, cost: 4,   pack: 1, leap: true },
     rong:  { name: 'Rồng',     role: 'Phun lửa cả vùng',     hp: 480, atk: 26, cd: 1.7, range: 10,  r: 1.05, cost: 7,   pack: 1, shot: 'fire', splash: 2.7 },
     chuot: { name: 'Chuột đồng', role: '',                   hp: 40,  atk: 6,  cd: 0.9, range: 1.2, r: 0.45, cost: 0.9, pack: 0 },
+    thuong: { name: 'Thuồng luồng', role: '',                hp: 2600, atk: 24, cd: 1.5, range: 9,  r: 1.7,  cost: 15,  pack: 0, shot: 'wave', splash: 2.6, wet: 0.02 },
   };
+
+  // Đồ trong giỏ quà. Mỗi đàn cầm tối đa hai món, dùng bằng phím E.
+  const ITEMS = {
+    phao: { name: 'Pháo đất',  role: 'Ném nổ đàn gần nhất' },
+    quat: { name: 'Quạt mo',   role: 'Thổi văng quân địch' },
+    keo:  { name: 'Kẹo kéo',   role: 'Dính chân các đàn quanh đây' },
+    be:   { name: 'Bè chuối',  role: '10 giây không sợ nước' },
+  };
+  const BUFF = { drum: 8, raft: 10, stick: 4 };
 
   const UPS = {
     atk: { name: 'Bột đỏ',      role: 'Cả đàn đánh đau hơn 15%' },
@@ -40,9 +50,9 @@
   ];
 
   const LEVELS = {
-    de:  { name: 'Dễ',  income: 0.7,  skill: 0.35, note: 'Máy phản ứng kém, ít bột, ít khi gây sự với bạn trước.' },
-    vua: { name: 'Vừa', income: 1.0,  skill: 0.7,  note: 'Máy nhặt bột như bạn và biết chọn đàn yếu để đánh.' },
-    kho: { name: 'Khó', income: 1.22, skill: 1.0,  note: 'Máy lớn nhanh hơn bạn và chạy lụt rất khéo.' },
+    de:  { name: 'Dễ',  income: 0.5,  skill: 0.35, note: 'Máy phản ứng kém, ít bột, ít khi gây sự với bạn trước.' },
+    vua: { name: 'Vừa', income: 0.95, skill: 0.7,  note: 'Máy nhặt bột như bạn và biết chọn đàn yếu để đánh.' },
+    kho: { name: 'Khó', income: 1.25, skill: 1.0,  note: 'Máy lớn nhanh hơn bạn và chạy lụt rất khéo.' },
   };
 
   const NAMES = ['Tí Sún', 'Bà Năm Bột', 'Cu Tèo', 'Ông Kẹ', 'Bé Na', 'Chú Cuội', 'Tám Khoai', 'Cô Ba Nếp', 'Út Lì', 'Mít Ướt', 'Sáu Lúa', 'Bờm', 'Tư Ếch', 'Mợ Hai Tre', 'Bi Ve', 'Cả Ngố'];
@@ -69,6 +79,7 @@
       this.level = LEVELS[opt.level] ? opt.level : 'vua';
       this.time = 0; this.uid = 1; this.over = false; this.winner = null;
       this.armies = []; this.camps = []; this.doughs = []; this.jars = []; this.stalls = []; this.blocks = []; this.shots = [];
+      this.strays = []; this.pigs = []; this.gifts = []; this.drums = [];
       this.events = [];
       this.zone = { x: 0, z: 0, r: MAP_R, phase: 0, moving: false, left: TIDE[0].wait, from: null, next: null };
       this.zone.next = this.pickNext();
@@ -112,12 +123,16 @@
       }
       for (let i = 0; i < 9; i++) { const p = this.spot(MAP_R - 14, 5); if (away(p, 16)) this.camp(p.x, p.z, 4 + ((this.rnd() * 5) | 0)); }
       for (let i = 0; i < 6; i++) this.stall(MAP_R * 0.75);
-      for (let i = 0; i < 34; i++) { const p = this.spot(MAP_R - 6, 2); if (p) this.jars.push({ x: p.x, z: p.z, id: this.uid++ }); }
+      for (let i = 0; i < 44; i++) { const p = this.spot(MAP_R - 6, 2); if (p) this.jars.push({ x: p.x, z: p.z, id: this.uid++ }); }
+      for (let i = 0; i < 6; i++) { const p = this.spot(MAP_R * 0.7, 3); if (away(p, 8)) this.drums.push({ id: this.uid++, x: p.x, z: p.z, cd: 0 }); }
+      for (let i = 0; i < 36; i++) this.stray(MAP_R - 6, 0, 0);
+      for (let i = 0; i < 8; i++) this.pig(MAP_R - 12, 0, 0);
+      for (let i = 0; i < 20; i++) this.gift(MAP_R - 8, 0, 0);
       for (let i = 0; i < 260; i++) this.sow(MAP_R - 4, 0, 0);
     }
     army(name, color, x, z) {
       return { id: this.uid++, name, color, x, z, px: x, pz: z, dx: 0, dz: 0, face: 0, units: [], lvl: 1, dough: 0, need: need(1), offers: [], offerT: 0,
-        ups: { atk: 0, hp: 0, spd: 0, mag: 0, dry: 0 }, dashT: 0, dashCd: 0, alive: true, kills: 0, rank: 0, power: 0, rad: 2, think: this.rnd() * 0.4, lastHit: null, wet: false, fight: 0, got: 0 };
+        ups: { atk: 0, hp: 0, spd: 0, mag: 0, dry: 0 }, dashT: 0, dashCd: 0, alive: true, kills: 0, rank: 0, power: 0, rad: 2, think: this.rnd() * 0.4, lastHit: null, items: [], drum: 0, raft: 0, stick: 0, wet: false, fight: 0, got: 0 };
     }
     camp(x, z, n) {
       const A = this.army('Chuột đồng', 0x8d8478, x, z); A.mob = true; A.home = { x, z }; this.add(A, 'chuot', n); this.camps.push(A);
@@ -132,6 +147,16 @@
         }
       }
     }
+    place(r, cx, cz, clear) {
+      for (let i = 0; i < 8; i++) { const a = this.rnd() * 6.28, d = Math.sqrt(this.rnd()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (hyp(x, z) < MAP_R - 5 && this.free(x, z, clear)) return { x, z }; }
+      return null;
+    }
+    stray(r, cx, cz) { // tò he lạc đàn, ai chạm vào trước thì theo người đó
+      const p = this.place(r, cx, cz, 1); if (!p) return; const q = this.rnd(), k = q < 0.42 ? 'ga' : q < 0.76 ? 'coc' : q < 0.9 ? 'ca' : q < 0.97 ? 'trau' : 'ho';
+      this.strays.push({ id: this.uid++, k, x: p.x, z: p.z, px: p.x, pz: p.z, ang: this.rnd() * 6.28, t: this.rnd() * 3, run: 0 });
+    }
+    pig(r, cx, cz) { const p = this.place(r, cx, cz, 1); if (p) this.pigs.push({ id: this.uid++, x: p.x, z: p.z, px: p.x, pz: p.z, ang: this.rnd() * 6.28, t: 0, breath: 2.6, tired: 0, run: 0 }); }
+    gift(r, cx, cz) { const p = this.place(r, cx, cz, 1.5); if (p) this.gifts.push({ id: this.uid++, x: p.x, z: p.z }); }
     sow(r, cx, cz) {
       const a = this.rnd() * 6.28, d = Math.sqrt(this.rnd()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
       if (hyp(x, z) > MAP_R - 3) return;
@@ -161,7 +186,7 @@
     }
     arrange(A) {
       // Con đánh xa đứng giữa, con đánh gần đứng ngoài, xếp theo hình hoa hướng dương.
-      const inner = { ca: 0, coc: 1, rong: 2, ga: 3, ho: 4, trau: 5, chuot: 3 };
+      const inner = { ca: 0, coc: 1, rong: 2, ga: 3, ho: 4, trau: 5, chuot: 3, thuong: 3 };
       const list = A.units.slice().sort((a, b) => inner[a.k] - inner[b.k] || a.id - b.id);
       let area = 0;
       list.forEach((u, i) => {
@@ -173,8 +198,26 @@
       let p = 0; for (const u of A.units) p += KINDS[u.k].cost;
       A.power = p * (1 + 0.09 * A.ups.atk) * (1 + 0.09 * A.ups.hp);
     }
-    speed(A) { return SPEED * (1 + 0.07 * A.ups.spd) * (A.dashT > 0 ? 1.75 : 1) * (A.wet ? 0.88 : 1); }
+    speed(A) { return SPEED * (1 + 0.07 * A.ups.spd) * (A.dashT > 0 ? 1.75 : 1) * (A.wet && A.raft <= 0 ? 0.88 : 1) * (A.drum > 0 ? 1.15 : 1) * (A.stick > 0 ? 0.45 : 1); }
     dash(A) { if (A.alive && A.dashCd <= 0) { A.dashT = 1.4; A.dashCd = 11; this.events.push({ t: 'dash', A }); return true; } return false; }
+
+    // ---- đồ dùng ----
+    use(A, i) {
+      const k = A.items[i || 0]; if (!A.alive || !k) return false; A.items.splice(i || 0, 1);
+      const foes = this.armies.concat(this.camps).filter((B) => B !== A && B.alive);
+      if (k === 'phao') {
+        let t = null, bd = 22; for (const B of foes) { const d = hyp(B.x - A.x, B.z - A.z) - B.rad; if (d < bd) { bd = d; t = B; } }
+        const tx = t ? t.x + t.dx * 2.5 : A.x + Math.sin(A.face) * 10, tz = t ? t.z + t.dz * 2.5 : A.z + Math.cos(A.face) * 10;
+        this.shots.push({ x: A.x, z: A.z, sx: A.x, sz: A.z, tx, tz, to: { hp: 0 }, A, dmg: 85 * (1 + 0.12 * (A.lvl - 1)), t: 0, dur: 0.65, kind: 'phao', splash: 4.6 });
+      } else if (k === 'quat') {
+        const R = A.rad + 9;
+        for (const B of foes) {
+          const push = (o, m) => { const dx = o.x - A.x, dz = o.z - A.z, d = hyp(dx, dz) || 1; if (d < R) { const f = m * (1 - d / R * 0.5); o.x += dx / d * f; o.z += dz / d * f; } };
+          if (!B.mob) { push(B, 8); this.pushOut(B, 0.8); } for (const u of B.units) if (u.k !== 'thuong') { if (hyp(u.x - A.x, u.z - A.z) < R) this.hurt(u, 10, A); push(u, 9); }
+        }
+      } else if (k === 'keo') { for (const B of foes) if (hyp(B.x - A.x, B.z - A.z) - B.rad < A.rad + 13) B.stick = BUFF.stick; } else A.raft = BUFF.raft;
+      this.events.push({ t: 'item', A, k }); return true;
+    }
 
     // ---- lên cấp và chọn thẻ ----
     offer(A) {
@@ -241,6 +284,9 @@
           z.left = TIDE[z.phase].wait; z.next = this.pickNext();
           // Quầy mới mở trong vòng an toàn kế tiếp, nên các đàn có lý do gặp nhau.
           if (z.phase < 5) for (let i = 0; i < 4 - (z.phase >> 1); i++) this.stall(Math.max(4, z.next.r * 0.9));
+          if (z.phase < 5) { for (let i = 0; i < 6 - z.phase; i++) this.gift(z.next.r, z.next.x, z.next.z); this.pig(z.next.r, z.next.x, z.next.z); }
+          // Giữa trận, thuồng luồng theo nước lên chiếm giữa vòng khô kế tiếp.
+          if (z.phase === 2) { const p = this.place(z.next.r * 0.5, z.next.x, z.next.z, 2) || z.next, B = this.army('Thuồng luồng', 0x1f9e8f, p.x, p.z); B.mob = B.boss = true; B.home = { x: p.x, z: p.z }; this.add(B, 'thuong', 1); this.camps.push(B); this.events.push({ t: 'boss', A: B }); }
           this.events.push({ t: 'tide', on: false });
         }
       }
@@ -293,7 +339,7 @@
         }
         if (u.cd <= 0 && t && td <= K.range) {
           u.cd = K.cd * (0.92 + this.rnd() * 0.16); u.act = 0.3;
-          const dmg = K.atk * (1 + 0.15 * A.ups.atk);
+          const dmg = K.atk * (1 + 0.15 * A.ups.atk) * (A.drum > 0 ? 1.4 : 1);
           if (K.shot) this.shots.push({ x: u.x, z: u.z, sx: u.x, sz: u.z, tx: t.x, tz: t.z, to: t, A, dmg, t: 0, dur: Math.max(0.12, td / 17), kind: K.shot, splash: K.splash || 0 });
           else {
             // Trâu húc trúng cả đám đứng sát nhau, nên khắc đàn gà đông.
@@ -325,7 +371,7 @@
       }
       for (const A of all) {
         if (!A.alive) continue;
-        A.px = A.x; A.pz = A.z; A.dashT -= dt; A.dashCd -= dt; A.fight -= dt;
+        A.px = A.x; A.pz = A.z; A.dashT -= dt; A.dashCd -= dt; A.fight -= dt; A.drum -= dt; A.raft -= dt; A.stick -= dt;
         if (A.mob) this.mob(A);
         else {
           if (root.THAI && (!A.human || A.auto)) { A.think -= dt; if (A.think <= 0) { A.think = 0.3; root.THAI.think(this, A); } }
@@ -360,12 +406,12 @@
         if (!A.alive) continue;
         let wet = 0; const dry = Math.pow(0.65, A.ups.dry);
         for (const u of A.units) {
-          u.wet = hyp(u.x - Z.x, u.z - Z.z) > Z.r;
+          u.wet = A.raft <= 0 && hyp(u.x - Z.x, u.z - Z.z) > Z.r;
           if (u.wet) { wet++; u.hp -= this.maxHp(A, u.k) * td * dry * (KINDS[u.k].wet || 1) * dt; }
         }
         A.wet = hyp(A.x - Z.x, A.z - Z.z) > Z.r; A.wetN = wet;
       }
-      this.reap(all); this.items(dt);
+      this.reap(all); this.items(dt); this.critters(dt);
     }
     mob(A) {
       // Chuột giữ hang, chỉ đuổi một đoạn ngắn.
@@ -383,7 +429,7 @@
         if (f < 1) continue;
         if (s.splash) {
           this.near(s.tx, s.tz, s.splash, (o) => { if (o.A !== s.A && hyp(o.x - s.tx, o.z - s.tz) < s.splash) this.hurt(o, s.dmg, s.A); });
-          this.events.push({ t: 'boom', x: s.tx, z: s.tz });
+          this.events.push({ t: 'boom', x: s.tx, z: s.tz, kind: s.kind });
         } else if (s.to.hp > 0) { this.hurt(s.to, s.dmg, s.A); this.events.push({ t: 'hit', x: s.tx, z: s.tz, u: s.to }); }
         L[i] = L[L.length - 1]; L.pop();
       }
@@ -408,7 +454,7 @@
         A.alive = false; A.power = 0;
         if (A.mob) { this.drop(A.x, A.z, 5); continue; }
         const by = A.lastHit && !A.lastHit.mob && this.time - A.lastHitT < 6 ? A.lastHit : null;
-        A.rank = this.alive--; A.diedAt = this.time; A.by = by; if (by) { by.kills++; this.drop(A.x, A.z, 8); }
+        A.byName = A.lastHit && this.time - A.lastHitT < 6 ? A.lastHit.name : ''; A.rank = this.alive--; A.diedAt = this.time; A.by = by; if (by) { by.kills++; this.drop(A.x, A.z, 8); }
         this.events.push({ t: 'out', A, by });
       }
       if (out.length) this.camps = this.camps.filter((c) => c.alive);
@@ -448,8 +494,51 @@
         } else if (!inn.length) s.prog = Math.max(0, s.prog - dt / 2);
       }
     }
+    critters(dt) { // tò he lạc, lợn đất, giỏ quà, trống hội
+      const Z = this.zone, live = this.armies.filter((a) => a.alive), dry = (o, m) => hyp(o.x - Z.x, o.z - Z.z) < Z.r + (m || 0);
+      const near = (o) => { let b = null, bd = 99; for (const A of live) { const d = hyp(A.x - o.x, A.z - o.z) - A.rad; if (d < bd) { bd = d; b = A; } } return [b, bd]; };
+      const walk = (o, sp) => {
+        // Gần mép nước thì quay vào trong.
+        if (hyp(o.x - Z.x, o.z - Z.z) > Z.r - 4 || hyp(o.x, o.z) > MAP_R - 6) o.ang = Math.atan2(Z.x - o.x, Z.z - o.z) + (this.rnd() - 0.5) * 0.6;
+        o.run = sp; o.x += Math.sin(o.ang) * sp * dt; o.z += Math.cos(o.ang) * sp * dt; this.pushOut(o, 0.6);
+      };
+      for (let i = this.strays.length - 1; i >= 0; i--) {
+        const s = this.strays[i], [A, d] = near(s); s.px = s.x; s.pz = s.z;
+        if (A && d < 0.9) {
+          this.strays.splice(i, 1);
+          // Đàn đã đầy mà con lạc không mạnh hơn ai thì nó hóa thành bột, để chạm vào lúc nào cũng có lợi.
+          if (A.units.length >= MAX_UNITS && !A.units.some((q) => KINDS[q.k].cost < KINDS[s.k].cost)) { this.drop(s.x, s.z, Math.ceil(KINDS[s.k].cost) + 1); this.events.push({ t: 'jar', x: s.x, z: s.z }); continue; }
+          this.add(A, s.k, 1); const u = A.units.find((q) => q.id === this.uid - 1); if (u) { u.x = u.px = s.x; u.z = u.pz = s.z; }
+          this.events.push({ t: 'stray', A, k: s.k, x: s.x, z: s.z }); continue;
+        }
+        if (!dry(s, 2)) { this.strays.splice(i, 1); this.events.push({ t: 'sunk', x: s.x, z: s.z }); continue; }
+        s.t -= dt; if (s.t < 0) { s.t = 2 + this.rnd() * 3; s.go = this.rnd() < 0.5; s.ang += (this.rnd() - 0.5) * 3; } if (s.go || !dry(s, -4)) walk(s, 1.5); else s.run = 0;
+      }
+      for (let i = this.pigs.length - 1; i >= 0; i--) {
+        const p = this.pigs[i], [A, d] = near(p); p.px = p.x; p.pz = p.z;
+        if (A && d < 0.2) { this.pigs.splice(i, 1); this.drop(p.x, p.z, 14); this.events.push({ t: 'pig', A, x: p.x, z: p.z }); continue; }
+        if (!dry(p, 2)) { this.pigs.splice(i, 1); this.events.push({ t: 'sunk', x: p.x, z: p.z }); continue; }
+        // Lợn chạy nhanh hơn đàn, nhưng mau hụt hơi: đuổi dai hoặc lướt là bắt được.
+        if (A && d < 9) { p.ang = Math.atan2(p.x - A.x, p.z - A.z); if (p.tired > 0) p.tired -= dt; else if ((p.breath -= dt) < 0) { p.tired = 2.2; p.breath = 2.6; } walk(p, p.tired > 0 ? 3.6 : 7.4); }
+        else { p.breath = Math.min(2.6, p.breath + dt); p.tired = 0; p.t -= dt; if (p.t < 0) { p.t = 2 + this.rnd() * 2; p.ang += (this.rnd() - 0.5) * 3; } walk(p, 1.2); }
+      }
+      for (let i = this.gifts.length - 1; i >= 0; i--) {
+        const g = this.gifts[i], [A, d] = near(g); if (!dry(g, 2)) { this.gifts.splice(i, 1); continue; }
+        if (A && d < 0.6 && A.items.length < 2) { const ks = Object.keys(ITEMS), k = ks[(this.rnd() * ks.length) | 0]; A.items.push(k); this.gifts.splice(i, 1); this.events.push({ t: 'gift', A, k, x: g.x, z: g.z }); }
+      }
+      for (let i = this.drums.length - 1; i >= 0; i--) {
+        const g = this.drums[i]; g.cd -= dt; if (!dry(g, 2)) { this.drums.splice(i, 1); continue; } if (g.cd > 0) continue;
+        const [A, d] = near(g); if (A && d < 0.6) { g.cd = 28; A.drum = BUFF.drum; this.events.push({ t: 'drum', A, x: g.x, z: g.z }); }
+      }
+      const f = Z.r / MAP_R; if (Z.r > 10 && this.rnd() < 0.05) {
+        // Vòng khô càng nhỏ thì đồ càng dày, để cuối trận vẫn luôn có thứ để giành.
+        const R = Z.r - 5; if (this.strays.length < 7 + 26 * f) this.stray(R, Z.x, Z.z); if (this.gifts.length < 5 + 13 * f) this.gift(R, Z.x, Z.z); if (this.pigs.length < 2 + 5 * f) this.pig(R, Z.x, Z.z);
+        if (this.drums.length < 1 + 5 * f) { const p = this.place(R, Z.x, Z.z, 3); if (p) this.drums.push({ id: this.uid++, x: p.x, z: p.z, cd: 0 }); }
+        if (this.jars.length < 5 + 34 * f) { const p = this.place(R, Z.x, Z.z, 1); if (p) this.jars.push({ id: this.uid++, x: p.x, z: p.z }); }
+      }
+    }
     board() { return this.armies.slice().sort((a, b) => (b.alive - a.alive) || (a.alive ? b.power - a.power : a.rank - b.rank)); }
   }
 
-  root.TH = { Sim, KINDS, UPS, TIDE, LEVELS, MAP_R, STEP, MAX_UNITS, rng };
+  root.TH = { Sim, KINDS, UPS, ITEMS, BUFF, TIDE, LEVELS, MAP_R, STEP, MAX_UNITS, rng };
 })(globalThis);

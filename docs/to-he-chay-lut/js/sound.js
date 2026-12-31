@@ -22,6 +22,8 @@
     jar() { noise(0.18, 0.5, 2400); noise(0.1, 0.4, 1200, 0.04); }, dash() { noise(0.3, 0.3, 700); },
     drum() { for (const t of [0, 0.28, 0.56, 0.7, 0.84]) { tone(130, 0.3, 0.55, 'sine', 55, t); noise(0.05, 0.2, 500, t); } },
     stall() { [0, 3, 5, 7].forEach((n, i) => tone(SCALE[n], 0.4, 0.14, 'triangle', 0, i * 0.09)); }, wet() { tone(700, 0.12, 0.08, 'sine', 240); },
+    stray() { tone(660, 0.12, 0.16, 'triangle', 990); tone(990, 0.16, 0.12, 'triangle', 0, 0.09); }, pig() { tone(520, 0.12, 0.2, 'sawtooth', 900); [3, 5, 7].forEach((n, i) => tone(SCALE[n], 0.3, 0.14, 'triangle', 0, 0.1 + i * 0.06)); }, gift() { [1, 3, 5].forEach((n, i) => tone(SCALE[n], 0.25, 0.14, 'triangle', 0, i * 0.06)); },
+    item() { noise(0.4, 0.5, 900); tone(260, 0.3, 0.2, 'sine', 700); }, boss() { tone(70, 1.2, 0.5, 'sawtooth', 45); noise(1, 0.35, 300); },
     win() { [0, 2, 3, 4, 5, 7].forEach((n, i) => tone(SCALE[n], 0.55, 0.18, 'triangle', 0, i * 0.12)); S.drum(); }, lose() { [5, 4, 2, 0].forEach((n, i) => tone(SCALE[n] / 2, 0.5, 0.18, 'triangle', 0, i * 0.17)); },
   };
   const GAP = { hit: 0.07, die: 0.06, pick: 0.045, boom: 0.12, wet: 0.35 };

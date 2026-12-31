@@ -3,7 +3,7 @@
   'use strict';
   const T = THREE, { MAP_R, KINDS } = root.TH, make = root.THM.make;
   const DOUGH = [0xff5c93, 0xffc21f, 0x35b563, 0x3f8ff2, 0x9a5be0].map((c) => new T.Color(c));
-  const WHITE = new T.Color(0xffffff);
+  const WHITE = new T.Color(0xffffff), STRAY = new T.Color(0xf3e2bd);
 
   const fx = { time: { value: 0 } };
   function clay(opt) {
@@ -99,9 +99,10 @@
       const gm = new T.Mesh(new T.CircleGeometry(MAP_R + 3, 96).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ map: groundTexture(), roughness: 0.95, envMapIntensity: 0.35 })); gm.receiveShadow = true; this.scene.add(gm);
       const cliff = new T.Mesh(new T.CylinderGeometry(MAP_R + 3, MAP_R + 7, 3, 96, 1, true), new T.MeshStandardMaterial({ color: 0xa06a3c, roughness: 1 })); cliff.position.y = -1.5; this.scene.add(cliff);
       this.wm = water(); this.water = new T.Mesh(new T.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), this.wm); this.water.position.y = 0.32; this.water.renderOrder = 2; this.scene.add(this.water);
-      this.crowd = {}; for (const k in KINDS) this.crowd[k] = new Crowd(this.scene, this.geo[k], this.mat, k === 'rong' || k === 'ho' ? 160 : 560, true);
+      this.crowd = {}; for (const k in KINDS) this.crowd[k] = new Crowd(this.scene, this.geo[k], this.mat, k === 'thuong' ? 4 : k === 'rong' || k === 'ho' ? 160 : 560, true);
       this.flags = new Crowd(this.scene, this.geo.co, this.mat, 16, true); this.balls = new Crowd(this.scene, this.geo.vien, this.mat, 900, false);
       this.jars = new Crowd(this.scene, this.geo.chum, this.mat, 60, true); this.stalls = new Crowd(this.scene, this.geo.quay, this.mat, 24, true); this.nests = new Crowd(this.scene, this.geo.hang, this.mat, 16, true);
+      this.pigs = new Crowd(this.scene, this.geo.heo, this.mat, 24, true); this.gifts = new Crowd(this.scene, this.geo.gio, this.mat, 48, true); this.drums = new Crowd(this.scene, this.geo.trong, this.mat, 12, true); this.extra = [this.pigs, this.gifts, this.drums];
       this.ringG = new T.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2); this.rings = [];
       this.parts = []; this.melts = []; this.statics = [];
       this.M = new T.Matrix4(); this.Q = new T.Quaternion(); this.P = new T.Vector3(); this.S = new T.Vector3(); this.E = new T.Euler(); this.col = new T.Color(); this.lite = 1;
@@ -148,7 +149,18 @@
     event(e, me) {
       if (e.t === 'hit') { if (this.seen(e.x, e.z) && Math.random() < 0.5) this.puff(e.x, e.z, this.colors.get(e.u.A) || WHITE, 2, 2); }
       else if (e.t === 'die') { const u = e.u; if (this.seen(u.x, u.z)) { this.puff(u.x, u.z, this.colors.get(u.A) || WHITE, 7, 3.5, 0.17); this.melts.push({ k: u.k, x: u.x, z: u.z, a: u.ang, c: this.colors.get(u.A) || WHITE, t: 0, wet: u.wet }); } }
-      else if (e.t === 'boom') { if (this.seen(e.x, e.z)) { this.puff(e.x, e.z, DOUGH[1], 7, 4, 0.2); this.puff(e.x, e.z, new T.Color(0xff5a1f), 7, 3, 0.24); this.ring(e.x, e.z, 2.7, 0xff8a2a, 0.35); } }
+      else if (e.t === 'boom') { if (this.seen(e.x, e.z)) { if (e.kind === 'phao') { this.ring(e.x, e.z, 5, 0xffe08a, 0.5); this.puff(e.x, e.z, new T.Color(0x9a5a2e), 26, 7, 0.32); this.shake = 1; } if (e.kind === 'wave') { this.ring(e.x, e.z, 2.8, 0x7ff0e4, 0.4); this.puff(e.x, e.z, new T.Color(0x5fd6cf), 14, 5, 0.2); return; } this.puff(e.x, e.z, DOUGH[1], 7, 4, 0.2); this.puff(e.x, e.z, new T.Color(0xff5a1f), 7, 3, 0.24); this.ring(e.x, e.z, 2.7, 0xff8a2a, 0.35); } }
+      else if (e.t === 'stray') { this.puff(e.x, e.z, this.colors.get(e.A), 8, 4, 0.15); this.ring(e.x, e.z, 2, e.A.color, 0.4); }
+      else if (e.t === 'pig') { for (const c of [DOUGH[1], WHITE]) this.puff(e.x, e.z, c, 12, 6, 0.18); this.ring(e.x, e.z, 3.5, 0xffc21f, 0.5); }
+      else if (e.t === 'gift') this.puff(e.x, e.z, new T.Color(0x3fae58), 10, 5, 0.16);
+      else if (e.t === 'drum') { this.ring(e.x, e.z, 5, 0xff3344, 0.5); this.ring(e.A.x, e.A.z, e.A.rad + 3, 0xffc21f, 0.8); }
+      else if (e.t === 'boss') this.colors.set(e.A, new T.Color(e.A.color));
+      else if (e.t === 'item') {
+        const A = e.A, r = A.rad; if (!this.seen(A.x, A.z)) return;
+        if (e.k === 'quat') { for (const [g, d] of [[9, 0.45], [6, 0.35], [3, 0.3]]) this.ring(A.x, A.z, r + g, 0xffffff, d); this.puff(A.x, A.z, new T.Color(0xe2bd83), 26, 3, 0.26); }
+        else if (e.k === 'keo') { this.ring(A.x, A.z, r + 13, 0xff8fc0, 0.7); this.puff(A.x, A.z, DOUGH[0], 22, 6, 0.24); }
+        else if (e.k === 'be') this.ring(A.x, A.z, r + 3, 0x7ff0e4, 0.8);
+      }
       else if (e.t === 'jar') { this.puff(e.x, e.z, new T.Color(0xa8492c), 12, 4, 0.2); }
       else if (e.t === 'stall') { this.ring(e.x, e.z, 6, e.A.color, 0.7); for (const c of DOUGH) this.puff(e.x, e.z, c, 5, 6, 0.18); }
       else if (e.t === 'card') { if (this.seen(e.A.x, e.A.z)) this.ring(e.A.x, e.A.z, e.A.rad + 2, e.A.color, 0.5); }
@@ -169,7 +181,7 @@
       const sx = Math.round(this.look.x), sz = Math.round(this.look.z); this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx + 26, 62, sz + 22);
       const Z = s.zone, U = this.wm.uniforms; U.zone.value.set(Z.x, Z.z, Z.r >= MAP_R ? MAP_R + 2.2 : Z.r); if (Z.phase < 6) U.next.value.set(Z.next.x, Z.next.z, Z.next.r); else U.next.value.z = 0; U.eye.value.copy(this.cam.position);
 
-      for (const c in this.crowd) this.crowd[c].begin(); this.balls.begin(); this.flags.begin(); this.jars.begin(); this.stalls.begin(); this.nests.begin();
+      for (const c in this.crowd) this.crowd[c].begin(); this.balls.begin(); this.flags.begin(); this.jars.begin(); this.stalls.begin(); this.nests.begin(); for (const c of this.extra) c.begin();
       for (const A of s.armies.concat(s.camps)) {
         if (!A.alive) continue; const col = this.colors.get(A);
         const ax = A.px + (A.x - A.px) * f, az = A.pz + (A.z - A.pz) * f;
@@ -184,7 +196,7 @@
           if (u.va == null) u.va = u.ang; let da = u.ang - u.va; da = Math.atan2(Math.sin(da), Math.cos(da)); u.va += da * Math.min(1, dt * 12);
           const w = size * pop / Math.sqrt(sq), lx = Math.sin(u.va) * act * 0.35, lz = Math.cos(u.va) * act * 0.35;
           this.set(x + lx, y, z + lz, u.va + (u.k === 'ca' ? Math.sin(now * 8 + u.id) * 0.18 : 0), w, size * sq * pop, w, run * 0.12 + act * 0.42, Math.sin(ph) * 0.1 * run);
-          this.crowd[u.k].put(M, col, u.hit > 0 ? u.hit * 4.5 : 0, u.wet ? 0.3 + 0.35 * (1 - hp) + Math.sin(now * 9 + u.id) * 0.08 : 0);
+          this.crowd[u.k].put(M, col, (u.hit > 0 ? u.hit * (u.k === 'thuong' ? 1.2 : 4.5) : 0) + (A.drum > 0 ? 0.1 + Math.sin(now * 12) * 0.08 : 0), u.wet ? 0.3 + 0.35 * (1 - hp) + Math.sin(now * 9 + u.id) * 0.08 : 0);
         }
       }
       for (let i = this.melts.length - 1; i >= 0; i--) { // con vừa thua bẹp xuống thành vũng bột
@@ -196,7 +208,7 @@
         if (p.by) { const g = Math.min(1, p.t / 0.28), e = g * g; x += (p.by.x - x) * e; z += (p.by.z - z) * e; y += Math.sin(g * Math.PI) * 1.5; r *= 1 - g * 0.5; }
         this.set(x, y, z, p.id, r, r, r); this.balls.put(M, DOUGH[p.c]);
       }
-      for (const b of s.shots) { const g = Math.min(1, (b.t + (f - 1) * root.TH.STEP) / b.dur), fire = b.kind === 'fire', r = fire ? 0.34 : 0.15; const x = b.sx + (b.tx - b.sx) * g, z = b.sz + (b.tz - b.sz) * g; if (!this.seen(x, z)) continue; this.set(x, (fire ? 1.5 : 0.9) + Math.sin(g * Math.PI) * (fire ? 1.2 : 0.8), z, 0, r, r, r); this.balls.put(M, fire ? this.col.setHex(0xff6a1f) : this.colors.get(b.A) || WHITE, fire ? 0.35 : 0.15); if (fire && Math.random() < 0.5) this.parts.push({ x, y: 1.6, z, vx: 0, vz: 0, vy: 0.5, t: 0, d: 0.3, s: 0.2, c: DOUGH[1], g: 0 }); }
+      for (const b of s.shots) { const g = Math.min(1, (b.t + (f - 1) * root.TH.STEP) / b.dur), fire = b.kind !== 'spit' && b.kind !== 'drop', r = b.kind === 'phao' ? 0.6 : fire ? 0.34 : 0.15; const x = b.sx + (b.tx - b.sx) * g, z = b.sz + (b.tz - b.sz) * g; if (!this.seen(x, z)) continue; this.set(x, (fire ? 1.5 : 0.9) + Math.sin(g * Math.PI) * (b.kind === 'phao' ? 4.5 : fire ? 1.2 : 0.8), z, 0, r, r, r); this.balls.put(M, fire ? this.col.setHex(b.kind === 'wave' ? 0x35c4b5 : b.kind === 'phao' ? 0x9a5a2e : 0xff6a1f) : this.colors.get(b.A) || WHITE, b.kind === 'fire' ? 0.35 : 0.12); if (b.kind === 'fire' && Math.random() < 0.5) this.parts.push({ x, y: 1.6, z, vx: 0, vz: 0, vy: 0.5, t: 0, d: 0.3, s: 0.2, c: DOUGH[1], g: 0 }); }
       for (let i = this.parts.length - 1; i >= 0; i--) {
         const p = this.parts[i]; p.t += dt; if (p.t >= p.d) { this.parts[i] = this.parts[this.parts.length - 1]; this.parts.pop(); continue; }
         p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; if (p.g !== 0) p.vy -= 13 * dt; if (p.y < 0.07) { p.y = 0.07; p.vy = 0; p.vx *= 0.8; p.vz *= 0.8; }
@@ -205,8 +217,14 @@
       for (const c of this.statics) { c.begin(); for (const b of c.list) if (this.seen(b.x, b.z)) { this.set(b.x, 0, b.z, b.rot, b.s, b.s, b.s); c.put(M, WHITE); } c.end(); }
       for (const j of s.jars) if (this.seen(j.x, j.z)) { this.set(j.x, 0, j.z, j.id, 1, 1, 1); this.jars.put(M, WHITE); }
       for (const t of s.stalls) { this.set(t.x, 0, t.z, Math.sin(t.id) * 0.4, 1.15, 1.15, 1.15); this.stalls.put(M, WHITE); }
+      for (const o of s.strays) { // chưa có màu đàn nào, đứng nhún gọi người tới đón
+        const x = o.px + (o.x - o.px) * f, z = o.pz + (o.z - o.pz) * f; if (!this.seen(x, z)) continue; const h = Math.abs(Math.sin(now * 5 + o.id)); this.set(x, h * 0.3, z, o.ang, 0.9, 0.86 + h * 0.1, 0.9); this.crowd[o.k].put(M, STRAY);
+      }
+      for (const o of s.pigs) { const x = o.px + (o.x - o.px) * f, z = o.pz + (o.z - o.pz) * f; if (!this.seen(x, z)) continue; const h = Math.sin(now * (o.run > 2 ? 22 : 8) + o.id); this.set(x, Math.abs(h) * 0.18, z, o.ang, 1.1, 1.1, 1.1, 0, h * 0.13); this.pigs.put(M, WHITE, o.tired > 0 ? 0.12 : 0); }
+      for (const o of s.gifts) if (this.seen(o.x, o.z)) { const h = Math.sin(now * 3 + o.id); this.set(o.x, 0.12 + h * 0.1, o.z, now * 0.8 + o.id, 1.05, 1.05, 1.05); this.gifts.put(M, WHITE); }
+      for (const o of s.drums) if (this.seen(o.x, o.z)) { const on = o.cd <= 0, h = on ? Math.max(0, Math.sin(now * 6 + o.id)) * 0.05 : o.cd > 27 ? 0.2 : 0; this.set(o.x, 0, o.z, 0, 1.15 + h, 1.15 + h, 1.15 + h); this.drums.put(M, WHITE, 0, on ? 0 : 0.55); }
       for (const n of this.nestList) { this.set(n.x, 0, n.z, n.x, 1, 1, 1); this.nests.put(M, WHITE); }
-      for (const c in this.crowd) this.crowd[c].end(); this.balls.end(); this.flags.end(); this.jars.end(); this.stalls.end(); this.nests.end();
+      for (const c in this.crowd) this.crowd[c].end(); this.balls.end(); this.flags.end(); this.jars.end(); this.stalls.end(); this.nests.end(); for (const c of this.extra) c.end();
       for (let i = this.rings.length - 1; i >= 0; i--) { const r = this.rings[i]; r.t += dt; const g = r.t / r.d; if (g >= 1) { this.scene.remove(r.m); r.m.material.dispose(); this.rings.splice(i, 1); continue; } const e = 1 - (1 - g) * (1 - g); r.m.scale.setScalar(r.r * (0.3 + 0.7 * e)); r.m.material.opacity = 1 - g; }
       this.r.render(this.scene, this.cam);
     }

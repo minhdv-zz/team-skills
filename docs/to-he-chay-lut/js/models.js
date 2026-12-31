@@ -126,7 +126,39 @@
       L.eyes(0.1, 0.52, 0.53, 0.05, false).tube(C.p, 0, [[0, 0.3, -0.42], [0.12, 0.18, -0.68], [-0.05, 0.22, -0.95], [0.08, 0.4, -1.08]], 0.045, 0.02, 9);
       return L.done();
     },
+    thuong() { // thuồng luồng cuộn mình, ngóc đầu khỏi vũng nước
+      const L = new Lump(), G = 0x1f8f86, D = 0x14595f, pts = [], n = 26;
+      L.ball(0x2fb5b0, 0, 0, 0.02, 0, 2.5, 0.1, 2.5).ball(0xd8f7ee, 0, 0, 0, 0, 2.75, 0.07, 2.75);
+      for (let i = 0; i < n; i++) { const f = i / (n - 1), a = f * 9.6 - 1.2, r = 1.75 * (1 - f * 0.72); pts.push(f < 0.72 ? [Math.cos(a) * r, 0.42 + f * 1.5, Math.sin(a) * r] : [Math.cos(a) * r * (1 - (f - 0.72) * 2.6), 1.5 + (f - 0.72) * 7.2, Math.sin(a) * r * (1 - (f - 0.72) * 2.6) + (f - 0.72) * 2]); }
+      pts.forEach((p, i) => { const f = i / (n - 1), r = 0.24 + Math.sin(Math.min(1, f * 1.5) * 1.57) * 0.34; L.ball(i % 2 ? G : 0x29a89a, 0, p[0], p[1], p[2], r).ball(0xbfe8a8, 0, p[0], p[1] - r * 0.25, p[2] + r * 0.22, r * 0.86); if (i > 2) L.cone(C.r, 0, p[0], p[1] + r * 1.05, p[2] - 0.12, r * 0.3, r * 0.95, [-0.5, 0, 0]); });
+      const [x, y, z] = pts[n - 1]; L.ball(G, 0, x, y + 0.35, z + 0.3, 0.72, 0.56, 0.72).ball(0x29a89a, 0, x, y + 0.22, z + 0.95, 0.5, 0.27, 0.52).ball(C.r, 0, x, y - 0.02, z + 0.9, 0.42, 0.1, 0.46).ball(0xbfe8a8, 0, x, y - 0.17, z + 0.82, 0.42, 0.14, 0.46);
+      for (const s of [-1, 1]) {
+        L.ball(0xffffff, 0, x + s * 0.36, y + 0.7, z + 0.72, 0.2).ball(C.r, 0, x + s * 0.38, y + 0.72, z + 0.85, 0.12).ball(C.k, 0, x + s * 0.385, y + 0.72, z + 0.93, 0.06).cone(C.w, 0, x + s * 0.27, y - 0.08, z + 1.32, 0.07, 0.3, [Math.PI, 0, 0]);
+        for (let i = 0; i < 4; i++) L.cone(i % 2 ? C.y : C.r, 0, x + s * (0.75 + i * 0.05), y + 0.75 - i * 0.28, z + 0.1, 0.16, 0.85, [-0.7, 0, s * -(0.8 + i * 0.3)]);
+        L.tube(C.y, 0, [[x + s * 0.4, y + 0.15, z + 1.3], [x + s * 0.95, y + 0.2, z + 1.5], [x + s * 1.3, y + 0.6, z + 1.2]], 0.06, 0.02, 7);
+      }
+      L.ball(D, 0, x, y + 0.92, z + 0.35, 0.16, 0.12, 0.42); return L.done();
+    },
     // ---- đồ vật ----
+    heo() { // lợn đất vàng
+      const L = new Lump(), Y = 0xffc42a, O = 0xf09a1a; L.ball(Y, 0, 0, 0.6, 0, 0.46, 0.43, 0.56).ball(Y, 0, 0, 0.72, 0.42, 0.35, 0.33, 0.3).ball(O, 0, 0, 0.67, 0.72, 0.17, 0.13, 0.1);
+      for (const s of [-1, 1]) L.ball(C.dark, 0, s * 0.07, 0.68, 0.81, 0.035, 0.05, 0.03).cone(O, 0, s * 0.22, 1.05, 0.38, 0.12, 0.24, [0.4, 0, s * -0.4]).ball(O, 0, s * 0.24, 0.17, 0.28, 0.13, 0.19, 0.13).ball(O, 0, s * 0.24, 0.17, -0.3, 0.13, 0.19, 0.13).ball(C.r, 0, s * 0.31, 0.66, 0.58, 0.06, 0.05, 0.04);
+      L.eyes(0.15, 0.85, 0.63, 0.06, false).put(new T.BoxGeometry(0.09, 0.03, 0.34), C.dark, 0, V(0, 1.03, -0.05)).tube(O, 0, [[0, 0.72, -0.54], [0.12, 0.85, -0.66], [0, 0.92, -0.7], [-0.06, 0.8, -0.74]], 0.045, 0.03, 8);
+      for (const s of [-1, 1]) for (let i = 0; i < 5; i++) L.ball(i ? C.r : C.g, 0, s * 0.44, 0.62 + (i ? Math.sin(i * 1.57) * 0.1 : 0), -0.08 + (i ? Math.cos(i * 1.57) * 0.1 : 0), 0.05, 0.065, 0.065);
+      return L.done();
+    },
+    gio() { // giỏ quà đan tre, nắp lá, nơ đỏ
+      const L = new Lump(), g = new T.LatheGeometry([[0, 0], [0.48, 0], [0.66, 0.35], [0.7, 0.62], [0.62, 0.66]].map((a) => new T.Vector2(...a)), 14); L.put(g, 0xd99a45, 0);
+      for (const y of [0.16, 0.34, 0.52]) L.put(new T.TorusGeometry(0.53 + y * 0.3, 0.045, 5, 18), 0x9f6426, 0, V(0, y, 0), [Math.PI / 2, 0, 0]);
+      L.ball(0x3fae58, 0, 0, 0.64, 0, 0.66, 0.36, 0.66).put(new T.TorusGeometry(0.6, 0.065, 6, 20, Math.PI), C.r, 0, V(0, 0.5, 0), null, V(1.08, 0.92, 1.6)).put(new T.TorusGeometry(0.6, 0.065, 6, 20, Math.PI), C.r, 0, V(0, 0.5, 0), [0, Math.PI / 2, 0], V(1.08, 0.92, 1.6));
+      for (const s of [-1, 1]) L.ball(C.r, 0, s * 0.2, 1.12, 0, 0.21, 0.13, 0.1, [0, 0, s * 0.5]); L.ball(C.y, 0, 0, 1.08, 0, 0.1); return L.done();
+    },
+    trong() { // trống hội trên giá gỗ
+      const L = new Lump(), g = new T.LatheGeometry([[0.62, -0.62], [0.78, -0.3], [0.83, 0], [0.78, 0.3], [0.62, 0.62]].map((a) => new T.Vector2(...a)), 20), tilt = [1.05, 0, 0], at = (y) => V(0, 1.12 + Math.cos(1.05) * y, Math.sin(1.05) * y);
+      L.put(g, 0xd42a35, 0, at(0), tilt); for (const s of [-1, 1]) L.put(CY, 0xffeecb, 0, at(s * 0.61), tilt, V(0.63, 0.05, 0.63)).put(new T.TorusGeometry(0.64, 0.055, 6, 22), C.y, 0, at(s * 0.59), [1.05 + Math.PI / 2, 0, 0]);
+      L.put(CY, C.r, 0, at(0.64), tilt, V(0.2, 0.03, 0.2)); for (const s of [-1, 1]) L.tube(C.dark, 0, [[s * 0.95, 0, 0.55], [s * 0.86, 1.15, 0], [s * 0.95, 0, -0.55]], 0.085, 0.085, 8).tube(C.stick, 0, [[s * 0.35, 1.35, 1.1], [s * 0.62, 1.8, 0.75]], 0.05, 0.05, 4).ball(C.r, 0, s * 0.33, 1.33, 1.14, 0.1);
+      return L.done();
+    },
     rom() { // cây rơm
       const L = new Lump(), g = new T.LatheGeometry([[1.62, 0], [1.95, 0.35], [2.0, 1.0], [1.72, 1.7], [1.2, 2.45], [0.55, 3.0], [0.16, 3.25], [0, 3.27]].map((a) => new T.Vector2(...a)), 18);
       const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const a = Math.atan2(P.getZ(i), P.getX(i)), k = 1 + Math.sin(a * 9 + P.getY(i) * 2) * 0.03; P.setX(i, P.getX(i) * k); P.setZ(i, P.getZ(i) * k); } g.computeVertexNormals();
