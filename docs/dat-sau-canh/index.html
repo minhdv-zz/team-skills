@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1c2733">
+<title>Đất Sáu Cạnh</title>
+<link rel="stylesheet" href="style.css?v=202612311">
+</head>
+<body>
+<canvas id="view" aria-label="Bản đồ trận đấu"></canvas>
+
+<div id="hud" hidden>
+  <header id="top">
+    <div class="plate" id="res"></div>
+    <div class="plate" id="ctl">
+      <span id="clock">0:00</span>
+      <button id="bSpeed" title="Tốc độ trận">1×</button>
+      <button id="bPause" title="Tạm dừng (phím cách)" aria-label="Tạm dừng"></button>
+      <button id="bSound" title="Âm thanh (M)" aria-label="Âm thanh"></button>
+    </div>
+  </header>
+  <div class="plate" id="stance" role="group" aria-label="Thế trận">
+    <button data-s="auto" title="Quân tự mở đất, giữ nhà và chọn lúc tấn công (phím Q)">Tự động</button>
+    <button data-s="hold" title="Quân đứng quanh cờ hẹn, chỉ đánh khi địch tới (phím W)">Thủ<i> nhà</i></button>
+    <button data-s="attack" title="Dồn hết quân sang đánh, không lui (phím E)"><i>Tổng tấn công</i><em>Tấn công</em></button>
+  </div>
+  <div class="plate" id="goal"></div>
+  <div id="toasts" role="status"></div>
+  <div class="plate" id="tile" hidden></div>
+  <footer id="dock">
+    <div class="plate" id="sel" hidden></div>
+    <div class="plate" id="cmd">
+      <div id="castle"></div>
+      <div id="train"></div>
+      <div id="tools"></div>
+    </div>
+  </footer>
+</div>
+
+<div id="menu" class="cover">
+  <div class="sheet">
+    <h1>Đất Sáu Cạnh</h1>
+    <p class="lead">Thu tài nguyên, sinh quân, phá thành đối thủ.</p>
+    <fieldset id="diff"><legend>Đối thủ máy</legend></fieldset>
+    <p id="diffNote"></p>
+    <button id="bStart" class="big">Vào trận</button>
+    <button id="bNew" class="plain">Đổi bản đồ khác</button>
+  </div>
+</div>
+
+<div id="pause" class="cover" hidden>
+  <div class="sheet">
+    <h2>Tạm dừng</h2>
+    <dl id="keys"></dl>
+    <button id="bResume" class="big">Chơi tiếp</button>
+    <button id="bQuit" class="plain">Bỏ trận, về màn đầu</button>
+  </div>
+</div>
+
+<div id="end" class="cover" hidden>
+  <div class="sheet">
+    <h2 id="endTitle"></h2>
+    <p class="lead" id="endLead"></p>
+    <table id="endStat"></table>
+    <button id="bAgain" class="big">Đấu bản đồ mới</button>
+    <button id="bSame" class="plain">Chơi lại bản đồ này</button>
+    <button id="bHome" class="plain">Về màn đầu, đổi độ khó</button>
+  </div>
+</div>
+
+<script src="js/hex.js?v=202612311"></script>
+<script src="js/map.js?v=202612311"></script>
+<script src="js/sim.js?v=202612311"></script>
+<script src="js/ai.js?v=202612311"></script>
+<script src="js/art.js?v=202612311"></script>
+<script src="js/sound.js?v=202612311"></script>
+<script src="js/game.js?v=202612311"></script>
+</body>
+</html>
