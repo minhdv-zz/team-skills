@@ -87,7 +87,7 @@
     if ($('troop').dataset.k !== key) { $('troop').dataset.k = key; $('troop').innerHTML = Object.keys(KINDS).filter((k) => n[k]).map((k) => `<span title="${KINDS[k].name}"><img alt="${KINDS[k].name}" src="${face[k]}">${n[k]}</span>`).join(''); }
     $('lvl').children[0].style.width = Math.min(100, me.dough / me.need * 100) + '%'; $('lvl').children[1].textContent = `Cấp ${me.lvl} · ${me.units.length}/${MAX_UNITS} quân`;
     const m = map, S = 300, k = S / (MAP_R * 2 + 8), p = (v) => S / 2 + v * k; m.clearRect(0, 0, S, S);
-    m.save(); m.beginPath(); m.arc(S / 2, S / 2, S / 2 - 2, 0, 7); m.clip(); m.fillStyle = '#157a87'; m.fillRect(0, 0, S, S); m.fillStyle = '#e3bd7c'; m.beginPath(); m.arc(p(Z.x), p(Z.z), Math.max(0, Z.r * k), 0, 7); m.fill();
+    m.save(); m.beginPath(); m.arc(S / 2, S / 2, S / 2 - 2, 0, 7); m.clip(); m.fillStyle = '#157a87'; m.fillRect(0, 0, S, S); m.save(); m.beginPath(); m.arc(p(Z.x), p(Z.z), Math.max(0, Z.r * k), 0, 7); m.clip(); m.beginPath(); m.arc(S / 2, S / 2, (MAP_R + 2) * k, 0, 7); m.clip(); const mw = (MAP_R * 2 + 6) * k; m.drawImage(view.mini, S / 2 - mw / 2, S / 2 - mw / 2, mw, mw); m.restore();
     if (Z.phase < 6) { m.strokeStyle = '#fff'; m.lineWidth = 4; m.setLineDash([12, 8]); m.beginPath(); m.arc(p(Z.next.x), p(Z.next.z), Math.max(3, Z.next.r * k), 0, 7); m.stroke(); m.setLineDash([]); }
     m.fillStyle = '#d81e5f'; for (const s of sim.stalls) m.fillRect(p(s.x) - 6, p(s.z) - 6, 12, 12);
     for (const B of sim.camps) if (B.boss) { m.fillStyle = '#0c4f55'; m.beginPath(); m.moveTo(p(B.x), p(B.z) - 15); m.lineTo(p(B.x) + 14, p(B.z) + 11); m.lineTo(p(B.x) - 14, p(B.z) + 11); m.fill(); }
@@ -166,7 +166,7 @@
   function frame(t) {
     requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(0.1, raw || 0); last = t; if (mode === 'pause') return;
     if (raw > 0.028 && raw < 0.3) { slow++; good = 0; } else { slow = Math.max(0, slow - 0.6); good++; }
-    if (slow > 70 && lite > 0.7) { lite = Math.max(0.7, lite * 0.85); slow = 0; patience *= 2; view.size(W, H, dpr * lite); } else if (good > patience && lite < 1) { lite = Math.min(1, lite / 0.85); good = 0; view.size(W, H, dpr * lite); }
+    if (slow > 70 && lite > 0.7) { lite = Math.max(0.7, lite * 0.85); slow = 0; patience *= 2; view.size(W, H, dpr * lite); view.detail(lite); } else if (good > patience && lite < 1) { lite = Math.min(1, lite / 0.85); good = 0; view.size(W, H, dpr * lite); view.detail(lite); }
     if (!sim.over) { if (mode === 'play' && !dead) steer(); acc += dt; while (acc >= STEP) { acc -= STEP; sim.step(); if (sim.over) break; } } else acc = STEP;
     events();
     if (sim.over && mode === 'menu') { start(true); }

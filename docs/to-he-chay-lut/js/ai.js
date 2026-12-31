@@ -71,8 +71,9 @@
       const v = 3 + c * 3 - d * 0.7; if (v > bs) { bs = v; best = { x: p.x, z: p.z, stop: 0.5 }; }
     }
     // Giữ mục tiêu cũ nếu cái mới không hơn rõ, để đàn không chạy lắc qua lắc lại.
+    // Mỗi lần nghĩ đàn đi được gần 2 mét, nên tới gần chừng đó là coi như xong, nếu không nó chạy lố rồi lắc tại chỗ.
     const G = A.seekG;
-    if (G && safe(G) && sim.time < G.until && hyp(G.x - A.x, G.z - A.z) > G.stop + 0.4 && !(best && bs > G.v + 7)) best = G;
+    if (G && safe(G) && sim.time < G.until && hyp(G.x - A.x, G.z - A.z) > Math.max(1.6, G.stop + 0.4) && !(best && bs > G.v + 7)) best = G;
     else if (best) { best.v = bs; best.until = sim.time + 6; A.seekG = best; }
     if (best) go(A, best.x, best.z, best.stop); else go(A, N.x, N.z, 3);
     A.goal = 'nhat';

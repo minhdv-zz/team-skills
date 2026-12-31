@@ -25,13 +25,16 @@
     eyes(x, y, z, r, white) { for (const s of [-1, 1]) { if (white !== false) this.ball(0xffffff, 0, s * x, y, z, r); this.ball(C.k, 0, s * x * 1.06, y + r * 0.1, z + r * 0.55, r * 0.62); } return this; }
     stick(h) { this.put(CY, C.stick, 0, V(0, h / 2, 0), null, V(0.045, h, 0.045)); return this; }
     done() {
+      // Nướng bóng vào màu: mặt úp và phần thấp tối, ngả tím; đỉnh sáng. Nhìn xa vẫn thấy khối.
+      let hi = 0; for (let i = 1; i < this.p.length; i += 3) hi = Math.max(hi, this.p[i]);
+      for (let i = 0; i < this.p.length; i += 3) { const up = this.n[i + 1] * 0.5 + 0.5, h = Math.max(0, Math.min(1, this.p[i + 1] / (hi || 1))), f = Math.min(1, (0.3 + 0.7 * Math.pow(up, 0.75)) * (0.72 + 0.36 * h)), s = this.flat ? 1 : f; this.c[i] *= 0.58 + 0.46 * s; this.c[i + 1] *= 0.42 + 0.62 * s; this.c[i + 2] *= 0.62 + 0.42 * s; }
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(this.n), 3));
       g.setAttribute('color', new T.BufferAttribute(new Float32Array(this.c), 3)); g.setAttribute('aTint', new T.BufferAttribute(new Float32Array(this.t), 1));
       g.setIndex(this.i); g.computeBoundingSphere(); return g;
     }
   }
-  const LEAF = new T.SphereGeometry(1, 5, 4), S2 = new T.SphereGeometry(1, 12, 8), S1 = new T.SphereGeometry(1, 6, 5), CO = new T.ConeGeometry(1, 1, 9), CY = new T.CylinderGeometry(1, 1, 1, 8);
+  const TILE = new T.SphereGeometry(1, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2), LEAF = new T.SphereGeometry(1, 5, 4), S2 = new T.SphereGeometry(1, 12, 8), S1 = new T.SphereGeometry(1, 6, 5), CO = new T.ConeGeometry(1, 1, 9), CY = new T.CylinderGeometry(1, 1, 1, 8);
 
   // Tất cả quay mặt về +Z, gốc ở chân que tre.
   const make = {
@@ -188,6 +191,44 @@
       for (let i = 0; i < 7; i++) L.ball(C.y, 0, 0.6 + Math.cos(i * 0.9) * 0.16, 1.5 + (i % 2) * 0.13, 0.28 + Math.sin(i * 0.9) * 0.16, 0.06, 0.14, 0.06);
       return L.done();
     },
+    ngoi() { // nhà ngói ba gian
+      const L = new Lump(), B = new T.BoxGeometry(1, 1, 1);
+      L.put(B, 0xb9a88c, 0, V(0, 0.14, 0), null, V(6.3, 0.28, 4.4)).put(B, 0xf3e3bd, 0, V(0, 1.25, -0.25), null, V(5.3, 2.1, 3.1));
+      for (const x of [-1.75, 0, 1.75]) { L.put(B, 0x6b3a22, 0, V(x, 1.15, 1.32), null, V(1.25, 1.75, 0.08)); for (const s of [-0.3, 0.3]) L.put(B, x ? 0x2f8f86 : 0xa8482c, 0, V(x + s, 1.15, 1.37), null, V(0.5, 1.55, 0.06)); }
+      for (const x of [-2.6, -0.9, 0.9, 2.6]) L.put(CY, 0x7a4528, 0, V(x, 1.2, 1.85), null, V(0.1, 2.0, 0.1));
+      for (const s of [-1, 1]) L.put(B, 0x8a2f1e, 0, V(0, 2.72, -0.05 + s * 1.3), [s * 0.56, 0, 0], V(6.3, 0.1, 3.0));
+      for (const s of [-1, 1]) for (let r = 0; r < 7; r++) { // ngói xếp từng hàng, mái hơi võng
+        const f = r / 6, y = 3.55 - f * 1.5 + f * f * 0.12, z = -0.05 + s * (0.18 + f * 2.35);
+        for (let i = 0; i < 15; i++) { const x = (i - 7) * 0.43 * (1 + f * 0.05); L.put(TILE, [0xc4512f, 0xb5452a, 0xd2643a, 0xa93d28][(i * 7 + r * 3) % 4], 0, V(x, y + (i % 2) * 0.025, z), [s * 0.58, 0, 0], V(0.245, 0.13, 0.36)); }
+      }
+      L.put(CY, 0x8f3220, 0, V(0, 3.68, -0.05), [0, 0, Math.PI / 2], V(0.15, 6.5, 0.15));
+      for (const s of [-1, 1]) L.tube(0xe9d3a0, 0, [[s * 3.1, 3.68, -0.05], [s * 3.45, 3.85, -0.05], [s * 3.5, 4.2, -0.05]], 0.14, 0.05, 5).put(new T.CylinderGeometry(0.02, 1.9, 1.35, 3, 1), 0xe8d5aa, 0, V(s * 2.62, 2.75, -0.15), [0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0], V(0.82, 1, 0.08));
+      for (const s of [-1, 1]) L.put(CY, C.dark, 0, V(s * 1.75, 2.2, 1.95), null, V(0.02, 0.35, 0.02)).ball(C.r, 0, s * 1.75, 1.9, 1.95, 0.19, 0.23, 0.19).ball(C.y, 0, s * 1.75, 1.66, 1.95, 0.06);
+      return L.done();
+    },
+    tranh() { // nhà tranh vách đất
+      const L = new Lump(), B = new T.BoxGeometry(1, 1, 1); L.put(B, 0xc99a62, 0, V(0, 0.95, 0), null, V(4.2, 1.9, 2.9)).put(B, 0x5a3520, 0, V(0.5, 0.85, 1.47), null, V(0.95, 1.55, 0.06)).put(B, 0x7a4c2a, 0, V(-1.1, 1.1, 1.47), null, V(0.8, 0.65, 0.07));
+      for (const x of [-2.1, 2.1]) for (const z of [-1.45, 1.45]) L.put(CY, 0x86b04a, 0, V(x, 1, z), null, V(0.09, 2.05, 0.09));
+      for (const s of [-1, 1]) for (let r = 0; r < 5; r++) for (let i = 0; i < 13; i++) { const f = r / 4, k = (i * 5 + r * 3) % 4; L.put(CO, [0xe0b04c, 0xcf9a38, 0xeec468, 0xba852e][k], 0, V((i - 6) * 0.42 + (r % 2) * 0.12, 3.05 - f * 1.35, s * (0.25 + f * 1.75)), [s * -0.92 + Math.PI * (s > 0 ? 0 : 0), 0, (k - 1.5) * 0.06], V(0.34, 1.05, 0.2)); }
+      L.put(CY, 0xa9772a, 0, V(0, 3.45, 0), [0, 0, Math.PI / 2], V(0.2, 5.5, 0.2)); for (let i = 0; i < 5; i++) L.put(new T.TorusGeometry(0.23, 0.045, 5, 10), 0x7d551c, 0, V((i - 2) * 1.2, 3.45, 0), [0, Math.PI / 2, 0]);
+      L.ball(0xa8492c, 0, 1.75, 0.35, 1.95, 0.34, 0.38, 0.34).ball(0x3a5a70, 0, 1.75, 0.66, 1.95, 0.24, 0.06, 0.24); return L.done();
+    },
+    da() { // cây đa có rễ buông
+      const L = new Lump(), R = root.TH.rng(17); L.tube(0x8a6a48, 0, [[0, -0.1, 0], [0.1, 1.6, 0.05], [0, 3.1, 0]], 0.75, 0.42, 8);
+      for (let i = 0; i < 7; i++) { const a = i * 0.9 + R() * 0.3; L.tube(0x7a5c3e, 0, [[Math.cos(a) * 1.25, -0.08, Math.sin(a) * 1.25], [Math.cos(a) * 0.6, 0.3, Math.sin(a) * 0.6], [Math.cos(a) * 0.3, 1.4, Math.sin(a) * 0.3]], 0.17, 0.12, 5).tube(0xa58a63, 0, [[Math.cos(a) * 1.5, 3.4, Math.sin(a) * 1.5], [Math.cos(a) * 1.55, 2.2, Math.sin(a) * 1.55], [Math.cos(a) * 1.5, 1.3 + R(), Math.sin(a) * 1.5]], 0.035, 0.02, 4); }
+      [[0, 4.7, 0, 1.7], [1.5, 4.0, 0.4, 1.25], [-1.45, 4.1, 0.5, 1.3], [0.3, 4.0, 1.5, 1.25], [-0.3, 4.2, -1.45, 1.35], [1.1, 4.4, -1.1, 1.1], [-1.1, 4.7, -0.7, 1.1]].forEach(([x, y, z, r], n) => {
+        L.ball([0x3f8a3a, 0x357a36, 0x4b9a3e][n % 3], 0, x, y, z, r, r * 0.8, r);
+        for (let i = 0; i < 34; i++) { const a = R() * 6.28, u = R() * 1.35 - 0.35, q = Math.sqrt(1 - u * u); L.put(LEAF, [0x58ab45, 0x7cc650, 0x3d8b3c, 0x9ad65a][(R() * 4) | 0], 0, V(x + Math.cos(a) * q * r, y + u * r * 0.82, z + Math.sin(a) * q * r), [R() * 0.8, R() * 6.28, R() * 0.8], V(0.3, 0.1, 0.22)); }
+      });
+      return L.done();
+    },
+    ao() { // ao sen
+      const L = new Lump(), R = root.TH.rng(23), g = new T.CircleGeometry(3.25, 30).rotateX(-Math.PI / 2); L.put(g, 0x2f9aa0, 0, V(0, 0.06, 0)).put(new T.CircleGeometry(2.4, 24).rotateX(-Math.PI / 2), 0x23808d, 0, V(0.1, 0.075, 0));
+      for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, r = 3.3 + R() * 0.15, s = 0.26 + R() * 0.2; L.ball([0xb8b0a0, 0x9d968a, 0xcbbfa6][i % 3], 0, Math.cos(a) * r, 0.1, Math.sin(a) * r, s, s * 0.68, s, [0, a, 0]); }
+      for (let i = 0; i < 17; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * 2.7, s = 0.3 + R() * 0.28, y = 0.12 + (i % 3) * 0.13; L.ball(i % 2 ? 0x4fae5a : 0x3a9450, 0, Math.cos(a) * d, y, Math.sin(a) * d, s, 0.045, s).ball(0x8fd673, 0, Math.cos(a) * d, y + 0.035, Math.sin(a) * d, s * 0.25, 0.025, s * 0.25); }
+      for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4, d = 0.8 + (i % 3) * 0.7, x = Math.cos(a) * d, z = Math.sin(a) * d; L.put(CY, 0x4f9a48, 0, V(x, 0.35, z), null, V(0.035, 0.7, 0.035)); for (let j = 0; j < 7; j++) { const b = j * 0.9; L.ball(j % 2 ? 0xff8fb6 : 0xffc3d6, 0, x + Math.cos(b) * 0.13, 0.83, z + Math.sin(b) * 0.13, 0.085, 0.2, 0.05, [Math.sin(b) * 0.55, -b, -Math.cos(b) * 0.55]); } L.ball(C.y, 0, x, 0.8, z, 0.09); }
+      return L.done();
+    },
     chum() { // chum sành đựng bột
       const L = new Lump(), g = new T.LatheGeometry([[0, 0], [0.38, 0], [0.55, 0.25], [0.68, 0.62], [0.62, 0.95], [0.42, 1.14], [0.46, 1.24]].map((a) => new T.Vector2(...a)), 16);
       L.put(g, 0xa8492c, 0).put(new T.TorusGeometry(0.45, 0.06, 6, 18), 0xc76a3c, 0, V(0, 1.24, 0), [Math.PI / 2, 0, 0]).put(new T.TorusGeometry(0.665, 0.03, 5, 20), 0x6e2a1b, 0, V(0, 0.75, 0), [Math.PI / 2, 0, 0]);
@@ -206,9 +247,6 @@
       const L = new Lump(); L.ball(0xa87945, 0, 0, 0.05, 0, 1.5, 0.75, 1.3).ball(0x8d6236, 0, 0.7, 0.05, 0.5, 0.7, 0.42, 0.6).ball(0x2c1a12, 0, 0, 0.3, 0.92, 0.42, 0.36, 0.35);
       for (let i = 0; i < 9; i++) L.cone(0xe2b44c, 0, Math.cos(i * 0.7) * 1.25, 0.4, Math.sin(i * 0.7) * 1.05 - 0.2, 0.07, 0.7, [Math.sin(i) * 0.5, 0, Math.cos(i) * 0.5]); return L.done();
     },
-    lua() { // khóm lúa chín
-      const L = new Lump(); for (let i = 0; i < 6; i++) { const a = i * 1.05, c = Math.cos(a), s = Math.sin(a); L.cone(i % 2 ? 0xb9b63c : 0x8fae3a, 0, c * 0.1, 0.3, s * 0.1, 0.045, 0.62, [s * 0.35, 0, -c * 0.35]).ball(0xf1bd3a, 0, c * 0.26, 0.6, s * 0.26, 0.05, 0.12, 0.05, [s * 0.9, 0, -c * 0.9]); } return L.done();
-    },
     co() { // cờ hội của mỗi đàn, năm lớp vải lồng nhau
       const L = new Lump(); L.put(CY, C.dark, 0, V(0, 1.9, 0), null, V(0.055, 3.8, 0.055)).ball(C.y, 0, 0, 3.85, 0, 0.12);
       const B = new T.BoxGeometry(1, 1, 0.05);
@@ -218,5 +256,5 @@
     },
     vien() { return new Lump().ball(C.w, 1, 0, 0, 0, 1, 0.86, 1).done(); },
   };
-  root.THM = { make, C };
+  root.THM = { make, C, Lump };
 })(globalThis);

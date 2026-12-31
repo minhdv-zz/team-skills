@@ -51,12 +51,26 @@
 
   const LEVELS = {
     de:  { name: 'Dễ',  income: 0.5,  skill: 0.35, note: 'Máy phản ứng kém, ít bột, ít khi gây sự với bạn trước.' },
-    vua: { name: 'Vừa', income: 0.95, skill: 0.7,  note: 'Máy nhặt bột như bạn và biết chọn đàn yếu để đánh.' },
-    kho: { name: 'Khó', income: 1.25, skill: 1.0,  note: 'Máy lớn nhanh hơn bạn và chạy lụt rất khéo.' },
+    vua: { name: 'Vừa', income: 0.8,  skill: 0.65,  note: 'Máy nhặt bột ít hơn bạn chút xíu, nhưng biết chọn đàn yếu để đánh.' },
+    kho: { name: 'Khó', income: 1.35, skill: 1.0,  note: 'Máy lớn nhanh hơn bạn và chạy lụt rất khéo.' },
   };
 
   const NAMES = ['Tí Sún', 'Bà Năm Bột', 'Cu Tèo', 'Ông Kẹ', 'Bé Na', 'Chú Cuội', 'Tám Khoai', 'Cô Ba Nếp', 'Út Lì', 'Mít Ướt', 'Sáu Lúa', 'Bờm', 'Tư Ếch', 'Mợ Hai Tre', 'Bi Ve', 'Cả Ngố'];
   const COLORS = [0xff3f7a, 0x2d7ff0, 0xffb300, 0x7a45d6, 0x12a86b, 0xe8590c, 0x18b7d4, 0x8a4b2a, 0x8fc31f, 0x3b4a6b, 0x9be3c0, 0xf7f0e3];
+
+  // Ruộng, đường làng: phần hình dùng để vẽ, phần luật dùng để không đặt nhà hay cây chắn lên đó.
+  const FIELDS = [[-52, -30, 0.3, 4, 3, 11, 8], [44, -44, -0.5, 3, 4, 11, 8], [50, 34, 0.7, 4, 3, 10, 8], [-36, 48, -0.25, 4, 3, 11, 8], [4, -68, 0.05, 3, 2, 12, 8], [-72, 16, 1.3, 3, 2, 10, 8], [8, 27, 0.1, 2, 2, 10, 8]];
+  const ROADS = [[[-95, -4], [-60, -8], [-30, 4], [0, 0], [36, -8], [64, 2], [98, 0]], [[-14, -95], [-20, -50], [-6, -22], [0, 0], [-10, 30], [10, 60], [4, 98]], [[62, 70], [30, 48], [22, 20], [0, 0], [-20, 22], [-60, 40], [-80, 60]]];
+  const YARD = 13;
+  function inField(x, z, pad) {
+    for (const [cx, cz, a, nx, nz, w, h] of FIELDS) { const dx = x - cx, dz = z - cz, u = dx * Math.cos(a) + dz * Math.sin(a), v = -dx * Math.sin(a) + dz * Math.cos(a); if (Math.abs(u) < nx * w / 2 + pad && Math.abs(v) < nz * h / 2 + pad) return true; }
+    return false;
+  }
+  function onRoad(x, z, pad) {
+    if (Math.hypot(x, z) < YARD + pad) return true;
+    for (const p of ROADS) for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], [bx, bz] = p[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 2 + pad) return true; }
+    return false;
+  }
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -117,10 +131,14 @@
         this.armies.push(A);
       }
       const away = (p, d) => p && this.armies.every((A) => hyp(A.x - p.x, A.z - p.z) > d);
-      for (let i = 0; i < 74; i++) {
-        const p = this.spot(MAP_R - 5, 4);
-        if (away(p, 7)) { const t = ['rom', 'tre', 'chuoi', 'tre', 'chuoi'][i % 5]; this.blocks.push({ x: p.x, z: p.z, r: t === 'rom' ? 1.9 : t === 'tre' ? 1.2 : 0.7, type: t, rot: this.rnd() * 6.28, s: 0.85 + this.rnd() * 0.35 }); }
-      }
+      const SOLID = { ngoi: 3.3, tranh: 2.9, da: 1.3, ao: 3.5, rom: 1.9, tre: 1.2, chuoi: 0.7 };
+      const plant = (t, n, gap) => {
+        for (let i = 0; i < n; i++) for (let k = 0; k < 12; k++) {
+          const r = SOLID[t], p = this.spot(MAP_R - 5 - r, gap + r, 10); if (!away(p, 6 + r) || inField(p.x, p.z, r * 0.7) || onRoad(p.x, p.z, r * 0.8)) continue;
+          const house = t === 'ngoi' || t === 'tranh'; this.blocks.push({ x: p.x, z: p.z, r, type: t, rot: house ? (this.rnd() - 0.5) * 1.3 : this.rnd() * 6.28, s: house || t === 'ao' ? 1 : 0.85 + this.rnd() * 0.35 }); break;
+        }
+      };
+      plant('ngoi', 6, 5); plant('tranh', 7, 5); plant('ao', 5, 5); plant('da', 10, 4.5); plant('rom', 12, 4); plant('tre', 20, 3.5); plant('chuoi', 22, 3);
       for (let i = 0; i < 9; i++) { const p = this.spot(MAP_R - 14, 5); if (away(p, 16)) this.camp(p.x, p.z, 4 + ((this.rnd() * 5) | 0)); }
       for (let i = 0; i < 6; i++) this.stall(MAP_R * 0.75);
       for (let i = 0; i < 44; i++) { const p = this.spot(MAP_R - 6, 2); if (p) this.jars.push({ x: p.x, z: p.z, id: this.uid++ }); }
@@ -159,13 +177,13 @@
     gift(r, cx, cz) { const p = this.place(r, cx, cz, 1.5); if (p) this.gifts.push({ id: this.uid++, x: p.x, z: p.z }); }
     sow(r, cx, cz) {
       const a = this.rnd() * 6.28, d = Math.sqrt(this.rnd()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      if (hyp(x, z) > MAP_R - 3) return;
+      if (hyp(x, z) > MAP_R - 3 || this.blocks.some((b) => hyp(b.x - x, b.z - z) < b.r + 0.5)) return;
       this.doughs.push({ id: this.uid++, x, z, v: 1, c: (this.rnd() * 5) | 0, by: null, t: 0 });
     }
     drop(x, z, n) {
       for (let i = 0; i < n; i++) {
         const a = this.rnd() * 6.28, d = 0.4 + this.rnd() * 1.7;
-        this.doughs.push({ id: this.uid++, x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, v: 1, c: (this.rnd() * 5) | 0, by: null, t: 0 });
+        const p = { id: this.uid++, x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, v: 1, c: (this.rnd() * 5) | 0, by: null, t: 0 }; this.pushOut(p, 0.5); this.doughs.push(p);
       }
     }
 
@@ -540,5 +558,5 @@
     board() { return this.armies.slice().sort((a, b) => (b.alive - a.alive) || (a.alive ? b.power - a.power : a.rank - b.rank)); }
   }
 
-  root.TH = { Sim, KINDS, UPS, ITEMS, BUFF, TIDE, LEVELS, MAP_R, STEP, MAX_UNITS, rng };
+  root.TH = { Sim, KINDS, UPS, ITEMS, BUFF, FIELDS, ROADS, YARD, inField, onRoad, TIDE, LEVELS, MAP_R, STEP, MAX_UNITS, rng };
 })(globalThis);
